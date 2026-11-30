@@ -1,5 +1,5 @@
 import raw from "../data/pokedex.json";
-import { formLabel } from "./forms";
+import { formLabel, formTitle } from "./forms";
 
 export type TypeName =
   | "normal"
@@ -151,7 +151,7 @@ export function buildLayout(forms: readonly FormRef[] = []): DexLayout {
       entries.push({
         key: entryKey(species.id, form),
         dexId: species.id,
-        name: `${label} ${species.name}`,
+        name: formTitle(label, species.name),
         form,
         formLabel: label,
         types: species.types,

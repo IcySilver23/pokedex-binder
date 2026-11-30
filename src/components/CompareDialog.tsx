@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { cardLarge, type Catalog, type CatalogCard } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
 import { pad, type DexEntry, type DexLayout } from "../lib/dex";
+import { formTitle } from "../lib/forms";
 import { priceLabel, type PriceMap } from "../lib/prices";
 
 interface Props {
@@ -143,7 +144,7 @@ export function CompareDialog({
 
         <div className="compare-actions">
           <span className="compare-note">
-            #{pad(entry.dexId)} · {entry.formLabel ? `${entry.formLabel} ${entry.pokemon.name}` : entry.name}{" "}
+            #{pad(entry.dexId)} · {entry.formLabel ? formTitle(entry.formLabel, entry.pokemon.name) : entry.name}{" "}
             pocket
           </span>
           <div className="actions">

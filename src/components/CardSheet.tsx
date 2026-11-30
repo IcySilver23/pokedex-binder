@@ -7,6 +7,7 @@ import {
   type CatalogCard,
 } from "../lib/catalog";
 import type { OwnedCard, Variant } from "../lib/collection";
+import { formTitle } from "../lib/forms";
 import {
   defaultVariant,
   formatPrice,
@@ -266,7 +267,7 @@ export function CardSheet({
               <span>
                 {entry.form
                   ? `${entry.name} has a pocket of its own.`
-                  : `This is ${formLabelToOffer} ${entry.pokemon.name} — it sits in the ${entry.pokemon.name} pocket.`}
+                  : `This is ${formTitle(formLabelToOffer, entry.pokemon.name)} — it sits in the ${entry.pokemon.name} pocket.`}
               </span>
               <button
                 type="button"

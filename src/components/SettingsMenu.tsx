@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BinderSettings } from "../lib/settings";
 
-type Family = "regional" | "mega";
+type Family = "regional" | "mega" | "other";
 
 interface Props {
   settings: BinderSettings;
   onChange: (key: keyof BinderSettings, value: boolean) => void;
   /** How many extra pockets each family would add at the moment. */
-  counts: { regional: number; mega: number };
+  counts: { regional: number; mega: number; other: number };
   /** Cards you own of that family that still sit in a species slot. */
-  ownedInSlots: { regional: number; mega: number };
+  ownedInSlots: { regional: number; mega: number; other: number };
   /** Move those cards into the slots the switch just opened. */
   onMoveForms: (family: Family) => void;
 }
@@ -55,6 +55,7 @@ export function SettingsMenu({ settings, onChange, counts, ownedInSlots, onMoveF
   const [dismissed, setDismissed] = useState<Record<Family, boolean>>({
     regional: false,
     mega: false,
+    other: false,
   });
   const root = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLButtonElement>(null);
@@ -126,9 +127,20 @@ export function SettingsMenu({ settings, onChange, counts, ownedInSlots, onMoveF
       count: counts.mega,
       owned: ownedInSlots.mega,
     },
+    {
+      family: "other",
+      key: "otherForms",
+      label: "Other forms",
+      hint: "Therian, Origin, Rotom's appliances, Urshifu's styles and the rest",
+      one: "another form",
+      many: "other forms",
+      count: counts.other,
+      owned: ownedInSlots.other,
+    },
   ];
 
-  const active = Number(settings.regionalForms) + Number(settings.megaForms);
+  const active =
+    Number(settings.regionalForms) + Number(settings.megaForms) + Number(settings.otherForms);
 
   return (
     <div className="settings" ref={root}>

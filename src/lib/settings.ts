@@ -10,11 +10,17 @@ export interface BinderSettings {
   regionalForms: boolean;
   /** Mega (and Primal) forms get their own slots. */
   megaForms: boolean;
+  /**
+   * Everything else that stands on its own: Rotom's appliances, the Therian and
+   * Origin formes, Urshifu's styles, Ogerpon's masks, Kyurem, Necrozma…
+   */
+  otherForms: boolean;
 }
 
 export const DEFAULT_SETTINGS: BinderSettings = {
   regionalForms: false,
   megaForms: false,
+  otherForms: false,
 };
 
 const STORAGE_KEY = "pokedex-binder/settings/v1";
@@ -23,20 +29,35 @@ const STORAGE_KEY = "pokedex-binder/settings/v1";
 export function cleanSettings(value: unknown): BinderSettings | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Partial<BinderSettings>;
-  return { regionalForms: raw.regionalForms === true, megaForms: raw.megaForms === true };
+  return {
+    regionalForms: raw.regionalForms === true,
+    megaForms: raw.megaForms === true,
+    otherForms: raw.otherForms === true,
+  };
 }
 
-function load(): BinderSettings {
+interface Snapshot {
+  settings: BinderSettings;
+  /** When the switches last changed, so the disk copy knows it is behind. */
+  updatedAt: number;
+}
+
+function load(): Snapshot {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return (stored && cleanSettings(JSON.parse(stored))) || DEFAULT_SETTINGS;
+    if (!stored) return { settings: DEFAULT_SETTINGS, updatedAt: 0 };
+    const parsed = JSON.parse(stored) as { updatedAt?: unknown };
+    const settings = cleanSettings(parsed);
+    if (!settings) return { settings: DEFAULT_SETTINGS, updatedAt: 0 };
+    return { settings, updatedAt: Number(parsed.updatedAt) || 0 };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { settings: DEFAULT_SETTINGS, updatedAt: 0 };
   }
 }
 
 export interface SettingsStore {
   settings: BinderSettings;
+  updatedAt: number;
   /** Flip one choice; it is saved as soon as it changes. */
   set: (key: keyof BinderSettings, value: boolean) => void;
   /** Take a whole set from a restored backup. */
@@ -44,23 +65,33 @@ export interface SettingsStore {
 }
 
 export function useBinderSettings(): SettingsStore {
-  const [settings, setSettings] = useState<BinderSettings>(load);
+  const [snapshot, setSnapshot] = useState<Snapshot>(load);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ ...snapshot.settings, updatedAt: snapshot.updatedAt }),
+      );
     } catch {
       // Storage blocked: the choice lasts for this visit only.
     }
-  }, [settings]);
+  }, [snapshot]);
 
   const set = useCallback((key: keyof BinderSettings, value: boolean) => {
-    setSettings((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
+    setSnapshot((prev) =>
+      prev.settings[key] === value
+        ? prev
+        : { settings: { ...prev.settings, [key]: value }, updatedAt: Date.now() },
+    );
   }, []);
 
   const replace = useCallback((next: BinderSettings) => {
-    setSettings(cleanSettings(next) ?? DEFAULT_SETTINGS);
+    setSnapshot({
+      settings: cleanSettings(next) ?? DEFAULT_SETTINGS,
+      updatedAt: Date.now(),
+    });
   }, []);
 
-  return { settings, set, replace };
+  return { settings: snapshot.settings, updatedAt: snapshot.updatedAt, set, replace };
 }

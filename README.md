@@ -39,12 +39,15 @@ pocket. There are two ways to give one a slot of its own:
   *"Its own pocket — Alolan Vulpix"*, and the target line shows the page, row and
   column it will take before you confirm. The card sheet moves a copy into its
   form slot, or back into the species slot (*"Move back to Vulpix"*).
-- **By family.** The gear in the header opens **Binder settings**, with
-  **Regional forms** (Alolan, Galarian, Hisuian, Paldean — 66 slots of their own)
-  and **Mega evolutions** (Mega and Primal — 47 slots). Switching one on lays out
-  every slot in that family up front, even before you own a card for one, so they
-  show up in the shopping list as something to hunt for. Switching one on also
-  offers to move the form cards you already own out of their species pockets.
+- **By family.** The gear in the header opens **Binder settings**, with a switch
+  per family: **Regional forms** (Alolan, Galarian, Hisuian, Paldean — 66 slots of
+  their own), **Mega evolutions** (Mega and Primal — 71 slots, with the lettered
+  Megas such as Mega Charizard X and Y as pockets of their own) and **Other
+  forms** (Therian and Origin formes, Rotom's appliances, Urshifu's styles,
+  Ogerpon's masks, Kyurem, Necrozma — 21 slots). Switching one on lays out every
+  slot in that family up front, even before you own a card for one, so they show
+  up in the shopping list as something to hunt for, and offers to move the form
+  cards you already own out of their species pockets.
 
 A form slot sits directly after its species, so later pockets shift by one. The
 header total, page numbers, generation counts, progress percentage and shopping
@@ -57,7 +60,7 @@ the binder.
 
 ## Backups carry the layout
 
-**Export** writes the collection, the custom binders and the two slot switches, so
+**Export** writes the collection, the custom binders and the three slot switches, so
 importing a file restores the same pages: a form card comes back in its own slot
 instead of a species pocket. `binder-data.json` keeps the switches too — when the
 file on disk is newer than the browser, opening the binder restores the layout
@@ -72,7 +75,7 @@ they leave your current settings alone.
 | `src/components/` | Pages, pockets, card sheet, add dialog, compare dialog, settings, shopping list |
 | `src/lib/dex.ts` | Pocket layout: one entry per species, plus each enabled form |
 | `src/lib/forms.ts` | Which card names carry a form, and which family it belongs to |
-| `src/lib/settings.ts` | The regional/Mega slot switches, saved with the binder |
+| `src/lib/settings.ts` | The family slot switches, saved with the binder |
 | `src/lib/catalog.ts` | Loads `catalog.json`, number and name search, printings per pocket |
 | `src/lib/prices.ts` | Per-printing price lookup and labels |
 | `src/lib/collection.ts` | The binder itself (one card per pocket) |

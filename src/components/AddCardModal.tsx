@@ -7,7 +7,7 @@ import {
   type CatalogCard,
 } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
-import { formCategory } from "../lib/forms";
+import { formCategory, formTitle } from "../lib/forms";
 import type { BinderSettings } from "../lib/settings";
 import {
   defaultVariant,
@@ -64,8 +64,9 @@ export function AddCardModal({
   /** Printing chosen in the footer; null means "the card's default printing". */
   const [variant, setVariant] = useState<string | null>(null);
   /**
-   * Ask for this form to be given a pocket of its own. null follows the binder
-   * settings, so a family switched on does not have to be re-picked per card.
+   * Ask for this form to be given a pocket of its own. Only offered while the
+   * family's switch is off — once the family has slots, the card simply goes to
+   * its own pocket and there is nothing to decide.
    */
   const [ownPocket, setOwnPocket] = useState<boolean | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -183,13 +184,15 @@ export function AddCardModal({
   const selected =
     [...exact, ...byName, ...suggested].find((card) => card.productId === picked) ?? null;
   const category = selected?.form ? formCategory(selected.form) : "other";
-  const defaultOwnPocket =
-    category === "regional"
+  /** The family switch already decided this: the pocket is there to use. */
+  const familyOn = !selected?.form
+    ? false
+    : category === "regional"
       ? settings.regionalForms
       : category === "mega"
         ? settings.megaForms
-        : false;
-  const wantsOwnPocket = ownPocket ?? defaultOwnPocket;
+        : settings.otherForms;
+  const wantsOwnPocket = familyOn || (ownPocket ?? false);
   const targetKey = selected
     ? entryKey(selected.dexId, wantsOwnPocket ? selected.form : undefined)
     : null;
@@ -401,19 +404,18 @@ export function AddCardModal({
                     ? `Already in your binder — page ${spot.page} · row ${spot.row}, column ${spot.col}`
                     : `${selectedSet?.name} → Page ${spot.page} · Row ${spot.row}, Column ${spot.col}`}
                 </span>
-                {selected.form && !selectedOwned && (
+                {selected.form && !selectedOwned && !familyOn && (
                   <button
                     type="button"
                     className={`own-pocket${wantsOwnPocket ? " on" : ""}`}
                     aria-pressed={wantsOwnPocket}
                     onClick={() => setOwnPocket(!wantsOwnPocket)}
-                    title={`${selected.formLabel} ${pokemon(selected.dexId)?.name ?? ""} as its own pocket, instead of ${pokemon(selected.dexId)?.name ?? ""}'s`}
+                    title={`${formTitle(selected.formLabel, pokemon(selected.dexId)?.name ?? "")} as its own pocket, instead of ${pokemon(selected.dexId)?.name ?? ""}'s`}
                   >
                     <span className="own-pocket-box" aria-hidden="true">
                       {wantsOwnPocket ? "✓" : ""}
                     </span>
-                    Its own pocket — {selected.formLabel}{" "}
-                    {pokemon(selected.dexId)?.name ?? selected.name}
+                    Its own pocket — {formTitle(selected.formLabel, pokemon(selected.dexId)?.name ?? selected.name)}
                   </button>
                 )}
                 {!selectedOwned && selectedVariants.length > 1 && (

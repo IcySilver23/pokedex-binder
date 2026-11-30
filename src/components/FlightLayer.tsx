@@ -12,6 +12,11 @@ export interface Flight {
    * the moves play one after another.
    */
   ms?: number;
+  /**
+   * Set for a form move: the pocket's ring and badge already say the card
+   * arrived, so the layer stays quiet instead of pulsing it and raising a toast.
+   */
+  quiet?: boolean;
 }
 
 export interface LandedCard {
@@ -20,6 +25,8 @@ export interface LandedCard {
   /** Viewport position of the pocket the card settled into. */
   top: number;
   height: number;
+  /** The flight asked not to be announced. */
+  quiet?: boolean;
 }
 
 interface Props {
@@ -67,7 +74,7 @@ export function FlightLayer({ flight, onLand }: Props) {
     const finish = (top = window.innerHeight, height = 0) => {
       if (cancelled || reported) return;
       reported = true;
-      landRef.current({ key: pocketKey, top, height });
+      landRef.current({ key: pocketKey, top, height, quiet: flight.quiet });
     };
 
     // Nothing to fly: drop the card into its pocket straight away instead of
@@ -145,7 +152,7 @@ export function FlightLayer({ flight, onLand }: Props) {
       if (!reported && began && flightRef.current.token === flight.token) finish();
       cancelled = true;
     };
-  }, [flight.token, flight.card.dexId, flight.card.form, flight.ms]);
+  }, [flight.token, flight.card.dexId, flight.card.form, flight.ms, flight.quiet]);
 
   return (
     <div className="flight" ref={cardRef} aria-hidden="true">

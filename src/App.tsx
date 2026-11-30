@@ -29,7 +29,7 @@ import {
 import { keyOfCard, useCollection, type OwnedCard } from "./lib/collection";
 import { useCustomBinders } from "./lib/custom";
 import { buildLayout, entryKey, GENERATIONS, type FormRef } from "./lib/dex";
-import { formCategory } from "./lib/forms";
+import { formCategory, type FormCategory } from "./lib/forms";
 import { useBinderSettings, type BinderSettings } from "./lib/settings";
 
 type View = "binder" | "dex" | "shop" | "custom";
@@ -46,6 +46,13 @@ const FLIGHT_GUARD_MS = 2600;
  * the moves are shown one after another, so each one only needs to register.
  */
 const MOVE_FLY_MS = 420;
+
+/** Which family each switch in Binder settings controls. */
+const FAMILY_OF: Record<keyof BinderSettings, FormCategory> = {
+  regionalForms: "regional",
+  megaForms: "mega",
+  otherForms: "other",
+};
 
 /**
  * How long a leaf takes to fall. Must match the `.flip-leaf` animation in
@@ -75,15 +82,21 @@ function loadLastPage(): number {
 }
 
 export default function App() {
-  const { settings, set: setSetting, replace: replaceSettings } = useBinderSettings();
+  const {
+    settings,
+    updatedAt: settingsUpdatedAt,
+    set: setSetting,
+    replace: replaceSettings,
+  } = useBinderSettings();
   const { cards, count, add, remove, update, updatedAt, replaceAll } = useCollection();
   const custom = useCustomBinders();
-  // One stamp covers both stores, so the file is always written as a whole.
+  // One stamp covers every store, so the file is always written as a whole and
+  // a switch flipped in the browser is newer than whatever the file holds.
   const backup = useDiskBackup({
     cards,
     custom: custom.binders,
     settings,
-    updatedAt: Math.max(updatedAt, custom.updatedAt),
+    updatedAt: Math.max(updatedAt, custom.updatedAt, settingsUpdatedAt),
     restoreCards: replaceAll,
     restoreCustom: custom.replaceAll,
     restoreSettings: replaceSettings,
@@ -132,18 +145,15 @@ export default function App() {
    * about how many slots each one is worth and the layout can add them.
    */
   const formCatalog = useMemo(() => {
-    const regional: FormRef[] = [];
-    const mega: FormRef[] = [];
-    if (!catalog) return { regional, mega };
+    const out: Record<FormCategory, FormRef[]> = { regional: [], mega: [], other: [] };
+    if (!catalog) return out;
     for (const key of catalog.byEntry.keys()) {
       const at = key.indexOf(":");
       if (at < 0) continue;
       const ref: FormRef = { dexId: Number(key.slice(0, at)), form: key.slice(at + 1) };
-      const category = formCategory(ref.form);
-      if (category === "regional") regional.push(ref);
-      else if (category === "mega") mega.push(ref);
+      out[formCategory(ref.form)].push(ref);
     }
-    return { regional, mega };
+    return out;
   }, [catalog]);
 
   const forms = useMemo<FormRef[]>(() => {
@@ -154,6 +164,9 @@ export default function App() {
     }
     if (settings.megaForms) {
       for (const ref of formCatalog.mega) seen.set(entryKey(ref.dexId, ref.form), ref);
+    }
+    if (settings.otherForms) {
+      for (const ref of formCatalog.other) seen.set(entryKey(ref.dexId, ref.form), ref);
     }
     // …plus any form that already holds a card, whatever the settings say now.
     for (const card of cards.values()) {
@@ -219,14 +232,12 @@ export default function App() {
    */
   const formCandidates = useMemo(() => {
     type Candidate = { key: string; form: string; dexId: number; name: string };
-    const out: Record<"regional" | "mega", Candidate[]> = { regional: [], mega: [] };
+    const out: Record<FormCategory, Candidate[]> = { regional: [], mega: [], other: [] };
     if (!catalog) return out;
     for (const card of cards.values()) {
       const form = catalog.byProduct.get(card.productId)?.form;
       if (!form || card.form === form) continue;
-      const category = formCategory(form);
-      if (category === "other") continue;
-      out[category].push({ key: keyOfCard(card), form, dexId: card.dexId, name: card.name });
+      out[formCategory(form)].push({ key: keyOfCard(card), form, dexId: card.dexId, name: card.name });
     }
     return out;
   }, [cards, catalog]);
@@ -247,7 +258,7 @@ export default function App() {
       setView("binder");
       jump(layoutRef.current.spotOf(key).page, totalPages);
       flightToken.current += 1;
-      setFlight({ token: flightToken.current, card, ms });
+      setFlight({ token: flightToken.current, card, ms, quiet: true });
     },
     [jump],
   );
@@ -279,7 +290,7 @@ export default function App() {
 
   /** Move the form cards of a family into the slots that just opened. */
   const moveFormCards = useCallback(
-    (family: "regional" | "mega") => {
+    (family: FormCategory) => {
       const list = formCandidates[family];
       if (!list.length) return;
       const flying: OwnedCard[] = [];
@@ -304,7 +315,7 @@ export default function App() {
    * whose species pocket already holds another card has to stay put.
    */
   const moveCardsBack = useCallback(
-    (family: "regional" | "mega") => {
+    (family: FormCategory) => {
       const back: { key: string; card: OwnedCard }[] = [];
       const kept: string[] = [];
       for (const card of cards.values()) {
@@ -330,7 +341,7 @@ export default function App() {
   const changeFamily = useCallback(
     (key: keyof BinderSettings, value: boolean) => {
       setSetting(key, value);
-      if (!value) moveCardsBack(key === "regionalForms" ? "regional" : "mega");
+      if (!value) moveCardsBack(FAMILY_OF[key]);
     },
     [setSetting, moveCardsBack],
   );
@@ -520,9 +531,12 @@ export default function App() {
   );
 
   const handleLand = useCallback(
-    ({ key, top, height }: LandedCard) => {
+    ({ key, top, height, quiet }: LandedCard) => {
       setLanding(null);
       setFlight(null);
+      // A form move reports itself through the pocket's ring, its MOVED badge and
+      // the summary line; a newly added card gets the pulse and the toast.
+      if (quiet) return;
       setHighlight(key);
       // Announce from the opposite end of the screen, so the confirmation never
       // sits on top of the card it is describing.
@@ -542,7 +556,12 @@ export default function App() {
     if (!flight) return;
     const { card } = flight;
     const timer = window.setTimeout(() => {
-      handleLand({ key: keyOfCard(card), top: window.innerHeight, height: 0 });
+      handleLand({
+        key: keyOfCard(card),
+        top: window.innerHeight,
+        height: 0,
+        quiet: flight.quiet,
+      });
     }, FLIGHT_GUARD_MS);
     return () => window.clearTimeout(timer);
   }, [flight, handleLand]);
@@ -687,10 +706,12 @@ export default function App() {
             counts={{
               regional: formCatalog.regional.length,
               mega: formCatalog.mega.length,
+              other: formCatalog.other.length,
             }}
             ownedInSlots={{
               regional: formCandidates.regional.length,
               mega: formCandidates.mega.length,
+              other: formCandidates.other.length,
             }}
             onMoveForms={moveFormCards}
           />
