@@ -6,6 +6,12 @@ import { insertKeyframes, INSERT_MS } from "../lib/insert";
 export interface Flight {
   token: number;
   card: OwnedCard;
+  /**
+   * How long the arc takes. Left out for a newly added card, which gets the
+   * full hand-carries-it pause; a form move passes something quicker because
+   * the moves play one after another.
+   */
+  ms?: number;
 }
 
 export interface LandedCard {
@@ -120,7 +126,7 @@ export function FlightLayer({ flight, onLand }: Props) {
 
       began = true;
       const animation = element.animate(insertKeyframes(dx, dy, scale, hover), {
-        duration: INSERT_MS,
+        duration: flight.ms ?? INSERT_MS,
         fill: "forwards",
       });
 
@@ -139,7 +145,7 @@ export function FlightLayer({ flight, onLand }: Props) {
       if (!reported && began && flightRef.current.token === flight.token) finish();
       cancelled = true;
     };
-  }, [flight.token, flight.card.dexId, flight.card.form]);
+  }, [flight.token, flight.card.dexId, flight.card.form, flight.ms]);
 
   return (
     <div className="flight" ref={cardRef} aria-hidden="true">

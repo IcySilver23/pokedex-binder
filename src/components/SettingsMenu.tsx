@@ -208,8 +208,9 @@ export function SettingsMenu({ settings, onChange, counts, ownedInSlots, onMoveF
 
             <p className="backup-note">
               A form's slot exists even before you own a card for it, so it shows up in the
-              shopping list too. Switching one off closes the empty slots; any slot already
-              holding a card keeps it.
+              shopping list too. Switching one off moves its cards back into their species
+              slots and closes the rest — a card stays put only when that species slot already
+              holds another card. Switching it on again offers the move afresh.
             </p>
           </div>,
           document.body,

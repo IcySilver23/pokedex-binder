@@ -30,7 +30,7 @@ import { keyOfCard, useCollection, type OwnedCard } from "./lib/collection";
 import { useCustomBinders } from "./lib/custom";
 import { buildLayout, entryKey, GENERATIONS, type FormRef } from "./lib/dex";
 import { formCategory } from "./lib/forms";
-import { useBinderSettings } from "./lib/settings";
+import { useBinderSettings, type BinderSettings } from "./lib/settings";
 
 type View = "binder" | "dex" | "shop" | "custom";
 
@@ -40,6 +40,12 @@ type View = "binder" | "dex" | "shop" | "custom";
  * sleeve, so the guard never cuts the animation short.
  */
 const FLIGHT_GUARD_MS = 2600;
+
+/**
+ * A moved card flies in faster than a newly added one: it is the same arc, but
+ * the moves are shown one after another, so each one only needs to register.
+ */
+const MOVE_FLY_MS = 420;
 
 /**
  * How long a leaf takes to fall. Must match the `.flip-leaf` animation in
@@ -140,34 +146,6 @@ export default function App() {
     return { regional, mega };
   }, [catalog]);
 
-  /**
-   * Cards already in the binder whose printing carries a form, when they are
-   * still sitting in the species pocket. Switching a family on offers to move
-   * them into the slots it just opened.
-   */
-  const formCandidates = useMemo(() => {
-    const out: Record<"regional" | "mega", { key: string; form: string }[]> = {
-      regional: [],
-      mega: [],
-    };
-    if (!catalog) return out;
-    for (const card of cards.values()) {
-      const form = catalog.byProduct.get(card.productId)?.form;
-      if (!form || card.form === form) continue;
-      const category = formCategory(form);
-      if (category === "other") continue;
-      out[category].push({ key: keyOfCard(card), form });
-    }
-    return out;
-  }, [cards, catalog]);
-
-  const moveFormCards = useCallback(
-    (family: "regional" | "mega") => {
-      for (const { key, form } of formCandidates[family]) update(key, { form });
-    },
-    [formCandidates, update],
-  );
-
   const forms = useMemo<FormRef[]>(() => {
     const seen = new Map<string, FormRef>();
     // A slot the user asked for through the settings…
@@ -214,6 +192,149 @@ export default function App() {
   useEffect(() => {
     if (pageRef.current > layout.totalPages) jump(layout.totalPages, layout.totalPages);
   }, [layout, jump]);
+
+  /** Pockets a form move just touched, ringed so it is clear what changed. */
+  const [movedKeys, setMovedKeys] = useState<Set<string> | null>(null);
+  const [moveNotice, setMoveNotice] = useState<{
+    direction: "in" | "out";
+    names: string[];
+    kept: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!movedKeys) return;
+    const timer = window.setTimeout(() => setMovedKeys(null), 12000);
+    return () => window.clearTimeout(timer);
+  }, [movedKeys]);
+
+  useEffect(() => {
+    if (!moveNotice) return;
+    const timer = window.setTimeout(() => setMoveNotice(null), 12000);
+    return () => window.clearTimeout(timer);
+  }, [moveNotice]);
+
+  /**
+   * Cards you own whose printing carries a form, still sitting in the species
+   * pocket. Switching a family on offers to move them into the new slots.
+   */
+  const formCandidates = useMemo(() => {
+    type Candidate = { key: string; form: string; dexId: number; name: string };
+    const out: Record<"regional" | "mega", Candidate[]> = { regional: [], mega: [] };
+    if (!catalog) return out;
+    for (const card of cards.values()) {
+      const form = catalog.byProduct.get(card.productId)?.form;
+      if (!form || card.form === form) continue;
+      const category = formCategory(form);
+      if (category === "other") continue;
+      out[category].push({ key: keyOfCard(card), form, dexId: card.dexId, name: card.name });
+    }
+    return out;
+  }, [cards, catalog]);
+
+  /** Cards a move still has to fly in, in dex order. */
+  const moveQueue = useRef<OwnedCard[]>([]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  /** Timer that walks a move's queue, so the cards play back to back. */
+  const moveTimer = useRef<number | null>(null);
+
+  /** Fly one card into its pocket, turning to the page that holds it. */
+  const flyCard = useCallback(
+    (card: OwnedCard, ms = MOVE_FLY_MS) => {
+      const key = keyOfCard(card);
+      const { totalPages } = layoutRef.current;
+      setView("binder");
+      jump(layoutRef.current.spotOf(key).page, totalPages);
+      flightToken.current += 1;
+      setFlight({ token: flightToken.current, card, ms });
+    },
+    [jump],
+  );
+
+  /**
+   * Show every card of a move, one at a time, each landing in its own pocket.
+   * The arcs get shorter as the list grows, so a big family is still watched
+   * card by card rather than dragged out — and the queue is timed rather than
+   * waiting on each animation, so a slow frame cannot stall the whole run.
+   */
+  const queueFlights = useCallback(
+    (list: OwnedCard[]) => {
+      moveQueue.current = [...list].sort((a, b) => a.dexId - b.dexId);
+      if (moveTimer.current !== null) window.clearTimeout(moveTimer.current);
+      const ms = Math.max(200, Math.min(MOVE_FLY_MS, Math.round(2400 / list.length)));
+      const step = () => {
+        const next = moveQueue.current.shift();
+        if (!next) {
+          moveTimer.current = null;
+          return;
+        }
+        flyCard(next, ms);
+        moveTimer.current = window.setTimeout(step, ms + 120);
+      };
+      step();
+    },
+    [flyCard],
+  );
+
+  /** Move the form cards of a family into the slots that just opened. */
+  const moveFormCards = useCallback(
+    (family: "regional" | "mega") => {
+      const list = formCandidates[family];
+      if (!list.length) return;
+      const flying: OwnedCard[] = [];
+      for (const item of list) {
+        const card = cards.get(item.key);
+        if (!card) continue;
+        update(item.key, { form: item.form });
+        flying.push({ ...card, form: item.form });
+      }
+      if (!flying.length) return;
+      setMovedKeys(new Set(list.map((item) => entryKey(item.dexId, item.form))));
+      setMoveNotice({ direction: "in", names: list.map((item) => item.name), kept: [] });
+      setScrollReset((token) => token + 1);
+      queueFlights(flying);
+    },
+    [formCandidates, update, cards, queueFlights],
+  );
+
+  /**
+   * Switching a family off folds its cards back into their species pockets, so
+   * the next time it is switched on the offer to move them comes again. A card
+   * whose species pocket already holds another card has to stay put.
+   */
+  const moveCardsBack = useCallback(
+    (family: "regional" | "mega") => {
+      const back: { key: string; card: OwnedCard }[] = [];
+      const kept: string[] = [];
+      for (const card of cards.values()) {
+        if (!card.form || formCategory(card.form) !== family) continue;
+        const home = entryKey(card.dexId);
+        const occupant = cards.get(home);
+        if (occupant && occupant.productId !== card.productId) {
+          kept.push(card.name);
+          continue;
+        }
+        update(keyOfCard(card), { form: undefined });
+        back.push({ key: home, card: { ...card, form: undefined } });
+      }
+      if (!back.length) return;
+      setMovedKeys(new Set(back.map((item) => item.key)));
+      setMoveNotice({ direction: "out", names: back.map((item) => item.card.name), kept });
+      setScrollReset((token) => token + 1);
+      queueFlights(back.map((item) => item.card));
+    },
+    [cards, update, queueFlights],
+  );
+
+  const changeFamily = useCallback(
+    (key: keyof BinderSettings, value: boolean) => {
+      setSetting(key, value);
+      if (!value) moveCardsBack(key === "regionalForms" ? "regional" : "mega");
+    },
+    [setSetting, moveCardsBack],
+  );
+
 
   const spread = layout.spreadOf(page);
   const previousSpread = spread > 1 ? spread - 1 : null;
@@ -359,6 +480,10 @@ export default function App() {
       jump(spot.page, spotLayout.totalPages);
       setLanding(key);
       add(owned);
+      // A new card is not part of a running form move; stop the tour here.
+      moveQueue.current = [];
+      if (moveTimer.current !== null) window.clearTimeout(moveTimer.current);
+      moveTimer.current = null;
       flightToken.current += 1;
       setFlight({ token: flightToken.current, card: owned });
     },
@@ -388,19 +513,24 @@ export default function App() {
       update(key, { form });
       setActiveKey(nextKey);
       setLanding(null);
+      setMovedKeys(new Set([nextKey]));
+      setMoveNotice({ direction: form ? "in" : "out", names: [card.name], kept: [] });
     },
     [cards, update],
   );
 
-  const handleLand = useCallback(({ key, top, height }: LandedCard) => {
-    setLanding(null);
-    setFlight(null);
-    setHighlight(key);
-    // Announce from the opposite end of the screen, so the confirmation never
-    // sits on top of the card it is describing.
-    const centre = top + height / 2;
-    setToast({ key, side: centre > window.innerHeight / 2 ? "top" : "bottom" });
-  }, []);
+  const handleLand = useCallback(
+    ({ key, top, height }: LandedCard) => {
+      setLanding(null);
+      setFlight(null);
+      setHighlight(key);
+      // Announce from the opposite end of the screen, so the confirmation never
+      // sits on top of the card it is describing.
+      const centre = top + height / 2;
+      setToast({ key, side: centre > window.innerHeight / 2 ? "top" : "bottom" });
+    },
+    [],
+  );
 
   // The fly-in reports back in about a second. If it was interrupted —
   // animation frames throttled in a background tab, a page turn replacing the
@@ -484,6 +614,7 @@ export default function App() {
         prices={prices}
         namePrices={namePrices}
         highlight={highlight}
+        moved={movedKeys}
         landing={landing}
         onOpen={setActiveKey}
       />
@@ -552,7 +683,7 @@ export default function App() {
 
           <SettingsMenu
             settings={settings}
-            onChange={setSetting}
+            onChange={changeFamily}
             counts={{
               regional: formCatalog.regional.length,
               mega: formCatalog.mega.length,
@@ -796,6 +927,26 @@ export default function App() {
             placeCard(incoming, variant, ownPocket);
           }}
         />
+      )}
+
+      {moveNotice && (
+        <div className="move-toast" role="status" aria-live="polite">
+          <strong>
+            {moveNotice.direction === "in"
+              ? `${moveNotice.names.length} card${moveNotice.names.length === 1 ? "" : "s"} moved into form slots`
+              : `${moveNotice.names.length} card${moveNotice.names.length === 1 ? "" : "s"} moved back into species slots`}
+          </strong>
+          <span>
+            {moveNotice.names.slice(0, 3).join(", ")}
+            {moveNotice.names.length > 3 ? ` and ${moveNotice.names.length - 3} more` : ""}
+          </span>
+          {moveNotice.kept.length > 0 && (
+            <em>
+              {moveNotice.kept.slice(0, 2).join(", ")} stayed put — the species pocket already
+              holds a card.
+            </em>
+          )}
+        </div>
       )}
 
       {flight && <FlightLayer flight={flight} onLand={handleLand} />}

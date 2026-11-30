@@ -50,9 +50,10 @@ A form slot sits directly after its species, so later pockets shift by one. The
 header total, page numbers, generation counts, progress percentage and shopping
 list all follow the slots.
 
-Switching a family off closes the **empty** slots. Any slot already holding a
-card keeps it, and the card sheet can still merge a copy back into its species
-pocket — nothing is ever dropped from the binder.
+Switching a family off folds its cards back into their species pockets and closes
+the slots, so switching it on again offers the move afresh. A card stays put only
+when its species pocket already holds another card. Nothing is ever dropped from
+the binder.
 
 ## Backups carry the layout
 

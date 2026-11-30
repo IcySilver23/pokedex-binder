@@ -15,6 +15,8 @@ interface Props {
   /** Cheapest value per card name, for printings with no listing of their own. */
   namePrices: Map<string, number>;
   highlight: string | null;
+  /** Pockets a form move just touched, ringed so the move is visible. */
+  moved: Set<string> | null;
   landing: string | null;
   onOpen: (key: string) => void;
 }
@@ -29,6 +31,7 @@ export function BinderPage({
   prices,
   namePrices,
   highlight,
+  moved,
   landing,
   onOpen,
 }: Props) {
@@ -67,6 +70,7 @@ export function BinderPage({
               }
               landing={landing === entry.key}
               highlighted={highlight === entry.key}
+              moved={Boolean(moved?.has(entry.key))}
               onOpen={onOpen}
               decorative={decorative}
             />

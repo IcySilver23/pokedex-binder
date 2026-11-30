@@ -14,6 +14,8 @@ interface Props {
   /** True while this pocket's card is still flying in. */
   landing: boolean;
   highlighted: boolean;
+  /** Just changed slot in a form move: ringed for a few seconds. */
+  moved?: boolean;
   /** Entry key of the pocket: "37", or "37:alolan" for a form with its own. */
   onOpen: (key: string) => void;
   /**
@@ -30,6 +32,7 @@ export function PocketCard({
   price,
   landing,
   highlighted,
+  moved,
   onOpen,
   decorative,
 }: Props) {
@@ -101,17 +104,20 @@ export function PocketCard({
           </>
         )}
       </span>
+      {moved && <span className="moved-tag">moved</span>}
     </span>
   );
 
+  const tone = `${highlighted ? " pulse" : ""}${moved ? " moved" : ""}`;
+
   if (decorative) {
-    return <span className={`pocket${highlighted ? " pulse" : ""}`}>{sleeve}</span>;
+    return <span className={`pocket${tone}`}>{sleeve}</span>;
   }
 
   return (
     <button
       type="button"
-      className={`pocket${highlighted ? " pulse" : ""}`}
+      className={`pocket${tone}`}
       data-pocket={entry.key}
       onClick={() => onOpen(entry.key)}
       aria-label={
