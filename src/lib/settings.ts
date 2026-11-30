@@ -19,15 +19,17 @@ export const DEFAULT_SETTINGS: BinderSettings = {
 
 const STORAGE_KEY = "pokedex-binder/settings/v1";
 
+/** Reads settings out of a stored copy, a backup file or the disk copy. */
+export function cleanSettings(value: unknown): BinderSettings | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<BinderSettings>;
+  return { regionalForms: raw.regionalForms === true, megaForms: raw.megaForms === true };
+}
+
 function load(): BinderSettings {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(stored) as Partial<BinderSettings> | null;
-    return {
-      regionalForms: parsed?.regionalForms === true,
-      megaForms: parsed?.megaForms === true,
-    };
+    return (stored && cleanSettings(JSON.parse(stored))) || DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -37,6 +39,8 @@ export interface SettingsStore {
   settings: BinderSettings;
   /** Flip one choice; it is saved as soon as it changes. */
   set: (key: keyof BinderSettings, value: boolean) => void;
+  /** Take a whole set from a restored backup. */
+  replace: (next: BinderSettings) => void;
 }
 
 export function useBinderSettings(): SettingsStore {
@@ -54,5 +58,9 @@ export function useBinderSettings(): SettingsStore {
     setSettings((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
   }, []);
 
-  return { settings, set };
+  const replace = useCallback((next: BinderSettings) => {
+    setSettings(cleanSettings(next) ?? DEFAULT_SETTINGS);
+  }, []);
+
+  return { settings, set, replace };
 }

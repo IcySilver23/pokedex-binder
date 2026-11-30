@@ -69,18 +69,19 @@ function loadLastPage(): number {
 }
 
 export default function App() {
+  const { settings, set: setSetting, replace: replaceSettings } = useBinderSettings();
   const { cards, count, add, remove, update, updatedAt, replaceAll } = useCollection();
   const custom = useCustomBinders();
   // One stamp covers both stores, so the file is always written as a whole.
   const backup = useDiskBackup({
     cards,
     custom: custom.binders,
+    settings,
     updatedAt: Math.max(updatedAt, custom.updatedAt),
     restoreCards: replaceAll,
     restoreCustom: custom.replaceAll,
+    restoreSettings: replaceSettings,
   });
-
-  const { settings, set: setSetting } = useBinderSettings();
 
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -138,11 +139,6 @@ export default function App() {
     }
     return { regional, mega };
   }, [catalog]);
-
-  const formCounts = useMemo(
-    () => ({ regional: formCatalog.regional.length, mega: formCatalog.mega.length }),
-    [formCatalog],
-  );
 
   /**
    * Cards already in the binder whose printing carries a form, when they are
@@ -557,7 +553,10 @@ export default function App() {
           <SettingsMenu
             settings={settings}
             onChange={setSetting}
-            counts={formCounts}
+            counts={{
+              regional: formCatalog.regional.length,
+              mega: formCatalog.mega.length,
+            }}
             ownedInSlots={{
               regional: formCandidates.regional.length,
               mega: formCandidates.mega.length,
@@ -569,9 +568,11 @@ export default function App() {
             status={backup}
             cards={cards}
             custom={custom.binders}
-            onRestore={({ cards: list, custom: binders, updatedAt: when }) => {
+            settings={settings}
+            onRestore={({ cards: list, custom: binders, settings: next, updatedAt: when }) => {
               replaceAll(list, when);
               if (binders) custom.replaceAll(binders, when);
+              if (next) replaceSettings(next);
             }}
           />
 

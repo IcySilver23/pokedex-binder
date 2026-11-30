@@ -3,14 +3,18 @@ import { createPortal } from "react-dom";
 import { exportBinder, parseBinderFile, type BackupStatus } from "../lib/backup";
 import type { OwnedCard } from "../lib/collection";
 import type { CustomBinder } from "../lib/custom";
+import type { BinderSettings } from "../lib/settings";
 
 interface Props {
   status: BackupStatus;
   cards: Map<string, OwnedCard>;
   custom: CustomBinder[];
+  /** Slot choices, so an export carries the layout it was made in. */
+  settings: BinderSettings;
   onRestore: (payload: {
     cards: OwnedCard[];
     custom: CustomBinder[] | null;
+    settings: BinderSettings | null;
     updatedAt: number;
   }) => void;
 }
@@ -38,12 +42,13 @@ function summary(cards: number, custom: number): string {
 }
 
 /** Backup status plus a plain JSON export/import that needs no server. */
-export function BackupMenu({ status, cards, custom, onRestore }: Props) {
+export function BackupMenu({ status, cards, custom, settings, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const [pending, setPending] = useState<{
     cards: OwnedCard[];
     custom: CustomBinder[] | null;
+    settings: BinderSettings | null;
     name: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,18 +103,24 @@ export function BackupMenu({ status, cards, custom, onRestore }: Props) {
   }, [open]);
 
   const restore = (
-    file: { cards: OwnedCard[]; custom: CustomBinder[] | null },
+    file: { cards: OwnedCard[]; custom: CustomBinder[] | null; settings: BinderSettings | null },
     name: string,
   ) => {
     // Stamp the import now, so the copy on disk is replaced rather than
     // mistaken for something newer on the next load.
-    onRestore({ cards: file.cards, custom: file.custom, updatedAt: Date.now() });
+    onRestore({
+      cards: file.cards,
+      custom: file.custom,
+      settings: file.settings,
+      updatedAt: Date.now(),
+    });
     setPending(null);
     setError(null);
+    const layout = file.settings ? " The slot settings came with it." : "";
     setNote(
       file.custom === null
-        ? `Imported ${summary(file.cards.length, 0)} from ${name}. Your custom binders were left as they were.`
-        : `Imported ${summary(file.cards.length, file.custom.length)} from ${name}.`,
+        ? `Imported ${summary(file.cards.length, 0)} from ${name}. Your custom binders were left as they were.${layout}`
+        : `Imported ${summary(file.cards.length, file.custom.length)} from ${name}.${layout}`,
     );
   };
 
@@ -186,7 +197,7 @@ export function BackupMenu({ status, cards, custom, onRestore }: Props) {
                   type="button"
                   className="btn"
                   onClick={() => {
-                    exportBinder(cards, custom);
+                    exportBinder(cards, custom, settings);
                     setNote(`Exported ${summary(cards.size, custom.length)} to a file.`);
                   }}
                 >

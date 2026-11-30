@@ -4040,20 +4040,6 @@ img.card-scan {
   line-height: 1;
 }
 
-.mini-form {
-  margin-left: 5px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(120, 170, 255, 0.18);
-  color: #bcd6ff;
-  font-size: 8.5px;
-  font-style: normal;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  vertical-align: 1px;
-}
-
 /* --------------------------------------------------------------- settings */
 .settings {
   position: relative;

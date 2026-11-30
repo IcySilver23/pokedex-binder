@@ -10,7 +10,7 @@
  * battle suffixes ("Charizard ex", "Pikachu VMAX") stay in the species pocket,
  * because they are the same Pokémon.
  */
-export const FORM_PREFIXES = [
+const FORM_PREFIXES = [
   // regional forms
   "Alolan",
   "Galarian",
@@ -21,7 +21,6 @@ export const FORM_PREFIXES = [
   "Primal",
   // alternate formes
   "Origin Forme",
-  "Therian Forme",
   "Black",
   "White",
   "Ultra",
@@ -72,7 +71,7 @@ export function formLabel(form: string): string {
 }
 
 /** "Teal Mask" -> "teal-mask", the stable key stored with a card. */
-export function formKey(label: string): string {
+function formKey(label: string): string {
   return label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

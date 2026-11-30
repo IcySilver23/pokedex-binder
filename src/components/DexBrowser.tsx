@@ -191,10 +191,7 @@ function MiniCard({ entry, layout, card, onOpen, onAdd }: MiniProps) {
         </span>
         <span className="mini-meta">
           <span className="mini-num">#{pad(entry.dexId)}</span>
-          <span className="mini-name">
-            {entry.name}
-            {entry.formLabel && <em className="mini-form">{entry.formLabel}</em>}
-          </span>
+          <span className="mini-name">{entry.name}</span>
           <span className="mini-loc">
             {card
               ? `${card.setAbbr || "Set"} · ${card.number}`

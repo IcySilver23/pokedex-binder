@@ -29,7 +29,6 @@ export interface Pokemon {
 }
 
 export const DEX = raw as unknown as Pokemon[];
-export const TOTAL = DEX.length;
 
 /** Cards per binder page: the classic 3 x 3 nine-pocket sheet. */
 export const PER_PAGE = 9;
@@ -99,10 +98,6 @@ export function entryKey(dexId: number, form?: string): string {
   return form ? `${dexId}:${form}` : String(dexId);
 }
 
-export function entryOfCard(card: { dexId: number; form?: string }): string {
-  return entryKey(card.dexId, card.form);
-}
-
 export interface BinderSpot {
   page: number;
   pocket: number;
@@ -125,8 +120,6 @@ export interface DexLayout {
   spreadStart: (spread: number) => number;
   pagesOfSpread: (spread: number) => number[];
   generationOfPage: (page: number) => Generation;
-  /** The pocket a card belongs in, when the layout has one. */
-  entryOf: (card: { dexId: number; form?: string } | null | undefined) => DexEntry | undefined;
 }
 
 /**
@@ -223,15 +216,7 @@ export function buildLayout(forms: readonly FormRef[] = []): DexLayout {
       const first = pages[page - 1]?.[0];
       return first ? generationOf(first.dexId) : GENERATIONS[0];
     },
-    entryOf: (card) => (card ? byKey.get(entryOfCard(card)) : undefined),
   };
-}
-
-/** The plain dex, for anything that needs a pocket list before the app boots. */
-export const BASE_LAYOUT = buildLayout();
-
-export function cardsOnPage(layout: DexLayout, page: number): DexEntry[] {
-  return layout.pages[page - 1] ?? [];
 }
 
 export function pad(id: number): string {

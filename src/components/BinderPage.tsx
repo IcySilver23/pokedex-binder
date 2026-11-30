@@ -1,5 +1,5 @@
 import type { OwnedCard } from "../lib/collection";
-import { cardsOnPage, generationOf, PER_PAGE, type DexEntry, type DexLayout } from "../lib/dex";
+import { generationOf, PER_PAGE, type DexEntry, type DexLayout } from "../lib/dex";
 import { priceLabel, type PriceMap } from "../lib/prices";
 import { BlankPocket, PocketCard } from "./PocketCard";
 
@@ -32,7 +32,7 @@ export function BinderPage({
   landing,
   onOpen,
 }: Props) {
-  const entries = cardsOnPage(layout, page);
+  const entries = layout.pages[page - 1] ?? [];
   const filled = entries.filter((entry) => cards.has(entry.key)).length;
   const slots: (DexEntry | null)[] = [
     ...entries,

@@ -68,6 +68,7 @@ export function PocketCard({
                 {variantShort(card.variant)}
               </span>
             ) : null}
+            {entry.formLabel && <span className="form-tag">{entry.formLabel}</span>}
             {label && (
               <span
                 className={`price-tag${label.estimate ? " est" : ""}`}
@@ -99,7 +100,6 @@ export function PocketCard({
             </span>
           </>
         )}
-        {entry.formLabel && <span className="form-tag">{entry.formLabel}</span>}
       </span>
     </span>
   );
