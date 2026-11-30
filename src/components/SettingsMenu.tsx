@@ -131,7 +131,7 @@ export function SettingsMenu({ settings, onChange, counts, ownedInSlots, onMoveF
       family: "other",
       key: "otherForms",
       label: "Other forms",
-      hint: "Therian, Origin, Rotom's appliances, Urshifu's styles and the rest",
+      hint: "Origin formes, Rotom's appliances, Urshifu's styles and the rest",
       one: "another form",
       many: "other forms",
       count: counts.other,

@@ -31,23 +31,28 @@ GitHub Pages project site) with no extra configuration.
 ## Forms with their own slots
 
 Some printings are a different creature on the same dex number: Alolan Vulpix,
-Galarian Meowth, Hisuian Zoroark, Mega and Primal forms. By default they share
-the species pocket like any other printing — Alolan Vulpix sits in Vulpix's
-pocket. There are two ways to give one a slot of its own:
+Galarian Meowth, Hisuian Zoroark, Mega and Primal forms. Unless the switch for
+their family is on, they share the species pocket like any other printing —
+Alolan Vulpix sits in Vulpix's pocket. There are two ways to give one a slot of
+its own:
 
-- **Per card.** In the add dialog, a printing whose name carries a form offers
-  *"Its own pocket — Alolan Vulpix"*, and the target line shows the page, row and
-  column it will take before you confirm. The card sheet moves a copy into its
-  form slot, or back into the species slot (*"Move back to Vulpix"*).
+- **Per card.** With its family's switch off, a printing whose name carries a
+  form offers *"Its own pocket — Alolan Vulpix"* in the add dialog, and the
+  target line shows the page, row and column it will take before you confirm.
+  With the family switched on there is nothing to tick: the card goes straight to
+  its form slot. The card sheet moves a copy into its form slot, or back into the
+  species slot (*"Move back to Vulpix"*).
 - **By family.** The gear in the header opens **Binder settings**, with a switch
   per family: **Regional forms** (Alolan, Galarian, Hisuian, Paldean — 66 slots of
   their own), **Mega evolutions** (Mega and Primal — 71 slots, with the lettered
   Megas such as Mega Charizard X and Y as pockets of their own) and **Other
-  forms** (Therian and Origin formes, Rotom's appliances, Urshifu's styles,
-  Ogerpon's masks, Kyurem, Necrozma — 21 slots). Switching one on lays out every
-  slot in that family up front, even before you own a card for one, so they show
-  up in the shopping list as something to hunt for, and offers to move the form
-  cards you already own out of their species pockets.
+  forms** (Rotom's appliances, Ogerpon's masks, Urshifu's styles, Calyrex's
+  riders, Kyurem's Black and White forms, Necrozma's Ultra, Dusk Mane and Dawn
+  Wings, Origin Forme Palkia and Dialga, Bloodmoon Ursaluna — 21 slots).
+  Switching one on lays out every slot in that family up front, even before you
+  own a card for one, so they show up in the shopping list as something to hunt
+  for, and offers to move the form cards you already own out of their species
+  pockets.
 
 A form slot sits directly after its species, so later pockets shift by one. The
 header total, page numbers, generation counts, progress percentage and shopping
@@ -62,10 +67,11 @@ the binder.
 
 **Export** writes the collection, the custom binders and the three slot switches, so
 importing a file restores the same pages: a form card comes back in its own slot
-instead of a species pocket. `binder-data.json` keeps the switches too — when the
-file on disk is newer than the browser, opening the binder restores the layout
-along with the collection. Files made before the switches existed still import;
-they leave your current settings alone.
+instead of a species pocket. A switch is saved the moment you flip it, so a
+refresh keeps it. `binder-data.json` keeps the switches too: the newer of the
+file and the browser wins when the binder opens, and a switch you flipped counts
+as newer, so an old file cannot turn it back off. Files made before the switches
+existed still import; they leave your current settings alone.
 
 ## What's in it
 
@@ -75,7 +81,7 @@ they leave your current settings alone.
 | `src/components/` | Pages, pockets, card sheet, add dialog, compare dialog, settings, shopping list |
 | `src/lib/dex.ts` | Pocket layout: one entry per species, plus each enabled form |
 | `src/lib/forms.ts` | Which card names carry a form, and which family it belongs to |
-| `src/lib/settings.ts` | The family slot switches, saved with the binder |
+| `src/lib/settings.ts` | The family slot switches, saved in the browser and in the backup file |
 | `src/lib/catalog.ts` | Loads `catalog.json`, number and name search, printings per pocket |
 | `src/lib/prices.ts` | Per-printing price lookup and labels |
 | `src/lib/collection.ts` | The binder itself (one card per pocket) |
