@@ -1,4 +1,5 @@
 import raw from "../data/pokedex.json";
+import { formLabel } from "./forms";
 
 export type TypeName =
   | "normal"
@@ -64,70 +65,42 @@ export function generationOf(id: number): Generation {
   return GENERATIONS.find((g) => id >= g.from && id <= g.to) ?? GENERATIONS[0];
 }
 
-/* ------------------------------------------------------------ page layout */
+/* -------------------------------------------------------------- entries */
 /*
- * Every generation starts on a fresh page. With a flat nine-per-page grid a
- * generation boundary falls mid-page, so "Gen II" landed on a sheet holding
- * seven Gen I cards first and highlighted Gen I. Starting each generation at
- * the top of its own page makes the chips land on the generation they name.
+ * A pocket belongs to an *entry*, not to a dex number: the species itself
+ * ("037 Vulpix") or one of its forms ("037:alolan — Alolan Vulpix") when the
+ * user has asked for that form to stand on its own. Everything else in the app
+ * addresses a pocket by the entry key, which is stable whether or not the form
+ * is enabled.
  */
-const PAGES: Pokemon[][] = [];
-const PAGE_OF = new Map<number, number>();
-const SLOT_OF = new Map<number, number>();
 
-for (const generation of GENERATIONS) {
-  const entries = DEX.filter(
-    (entry) => entry.id >= generation.from && entry.id <= generation.to,
-  );
-  entries.forEach((entry, index) => {
-    const slot = index % PER_PAGE;
-    if (slot === 0) PAGES.push([]);
-    PAGES[PAGES.length - 1].push(entry);
-    PAGE_OF.set(entry.id, PAGES.length);
-    SLOT_OF.set(entry.id, slot);
-  });
+export interface DexEntry {
+  /** "37" for the species, "37:alolan" for a form with its own pocket. */
+  key: string;
+  dexId: number;
+  /** "Vulpix" or "Alolan Vulpix". */
+  name: string;
+  /** Form slug, absent for the species pocket. */
+  form?: string;
+  /** "Alolan", absent for the species pocket. */
+  formLabel?: string;
+  types: TypeName[];
+  gen: number;
+  pokemon: Pokemon;
 }
 
-export const TOTAL_PAGES = PAGES.length;
-
-/** Zero-based pocket index (0-8) for a dex number. */
-export function slotOf(id: number): number {
-  return SLOT_OF.get(id) ?? 0;
+/** A form the user has given its own pocket. */
+export interface FormRef {
+  dexId: number;
+  form: string;
 }
 
-export function pageOf(id: number): number {
-  return PAGE_OF.get(id) ?? 1;
+export function entryKey(dexId: number, form?: string): string {
+  return form ? `${dexId}:${form}` : String(dexId);
 }
 
-/** The generation a page belongs to, taken from its first pocket. */
-export function generationOfPage(page: number): Generation {
-  const first = PAGES[page - 1]?.[0];
-  return first ? generationOf(first.id) : GENERATIONS[0];
-}
-
-/* --------------------------------------------------------- binder spreads */
-/*
- * A binder lies open two pages at a time, hinged at the spine. Page 1 sits on
- * its own against the inside front cover, so spread 2 is pages 2–3, spread 3 is
- * pages 4–5, and so on.
- */
-export const TOTAL_SPREADS = 1 + Math.ceil((TOTAL_PAGES - 1) / 2);
-
-export function spreadOf(page: number): number {
-  return page <= 1 ? 1 : Math.floor(page / 2) + 1;
-}
-
-/** First page of a spread — the anchor the binder navigates to. */
-export function spreadStart(spread: number): number {
-  return spread <= 1 ? 1 : spread * 2 - 2;
-}
-
-/** The one or two pages bound together in a spread. */
-export function pagesOfSpread(spread: number): number[] {
-  if (spread <= 1) return [1];
-  return [spread * 2 - 2, spread * 2 - 1].filter(
-    (page) => page >= 1 && page <= TOTAL_PAGES,
-  );
+export function entryOfCard(card: { dexId: number; form?: string }): string {
+  return entryKey(card.dexId, card.form);
 }
 
 export interface BinderSpot {
@@ -137,18 +110,128 @@ export interface BinderSpot {
   col: number;
 }
 
-export function spotOf(id: number): BinderSpot {
-  const slot = slotOf(id);
+export interface DexLayout {
+  /** Every pocket in binder order: species, then its enabled forms. */
+  entries: DexEntry[];
+  byKey: Map<string, DexEntry>;
+  /** Nine to a page, a fresh page at every generation. */
+  pages: DexEntry[][];
+  totalPages: number;
+  totalSpreads: number;
+  indexOf: (key: string) => number;
+  pageOf: (key: string) => number;
+  spotOf: (key: string) => BinderSpot;
+  spreadOf: (page: number) => number;
+  spreadStart: (spread: number) => number;
+  pagesOfSpread: (spread: number) => number[];
+  generationOfPage: (page: number) => Generation;
+  /** The pocket a card belongs in, when the layout has one. */
+  entryOf: (card: { dexId: number; form?: string } | null | undefined) => DexEntry | undefined;
+}
+
+/**
+ * Builds the pocket list. With no forms enabled this is the plain 1025-pocket
+ * dex; every enabled form is inserted directly after its species, so a form
+ * lives next to the Pokémon it belongs to and later pockets shift by one.
+ */
+export function buildLayout(forms: readonly FormRef[] = []): DexLayout {
+  const wanted = new Map<number, string[]>();
+  for (const form of forms) {
+    if (!form || typeof form.dexId !== "number" || !form.form) continue;
+    const list = wanted.get(form.dexId) ?? [];
+    if (!list.includes(form.form)) list.push(form.form);
+    wanted.set(form.dexId, list);
+  }
+
+  const entries: DexEntry[] = [];
+  for (const species of DEX) {
+    entries.push({
+      key: entryKey(species.id),
+      dexId: species.id,
+      name: species.name,
+      types: species.types,
+      gen: species.gen,
+      pokemon: species,
+    });
+    for (const form of (wanted.get(species.id) ?? []).sort()) {
+      const label = formLabel(form);
+      entries.push({
+        key: entryKey(species.id, form),
+        dexId: species.id,
+        name: `${label} ${species.name}`,
+        form,
+        formLabel: label,
+        types: species.types,
+        gen: species.gen,
+        pokemon: species,
+      });
+    }
+  }
+
+  const byKey = new Map<string, DexEntry>();
+  const indexOfKey = new Map<string, number>();
+  const pageOfKey = new Map<string, number>();
+  const slotOfKey = new Map<string, number>();
+  const pages: DexEntry[][] = [];
+
+  let previousGen = 0;
+  entries.forEach((entry, index) => {
+    // Nine pockets to a page, and a new generation always starts at the top of
+    // a fresh one rather than mid-page.
+    const current = pages[pages.length - 1];
+    if (!current || current.length === PER_PAGE || entry.gen !== previousGen) pages.push([]);
+    previousGen = entry.gen;
+    const page = pages.length;
+    const slot = pages[page - 1].length;
+    pages[page - 1].push(entry);
+    byKey.set(entry.key, entry);
+    indexOfKey.set(entry.key, index);
+    pageOfKey.set(entry.key, page);
+    slotOfKey.set(entry.key, slot);
+  });
+
+  const totalPages = Math.max(1, pages.length);
+  const totalSpreads = 1 + Math.ceil((totalPages - 1) / 2);
+
+  const pageOf = (key: string) => pageOfKey.get(key) ?? 1;
+  const spreadOf = (page: number) => (page <= 1 ? 1 : Math.floor(page / 2) + 1);
+
   return {
-    page: pageOf(id),
-    pocket: slot + 1,
-    row: Math.floor(slot / PER_ROW) + 1,
-    col: (slot % PER_ROW) + 1,
+    entries,
+    byKey,
+    pages,
+    totalPages,
+    totalSpreads,
+    indexOf: (key) => indexOfKey.get(key) ?? 0,
+    pageOf,
+    spotOf: (key) => {
+      const slot = slotOfKey.get(key) ?? 0;
+      return {
+        page: pageOf(key),
+        pocket: slot + 1,
+        row: Math.floor(slot / PER_ROW) + 1,
+        col: (slot % PER_ROW) + 1,
+      };
+    },
+    spreadOf,
+    spreadStart: (spread) => (spread <= 1 ? 1 : spread * 2 - 2),
+    pagesOfSpread: (spread) =>
+      spread <= 1
+        ? [1]
+        : [spread * 2 - 2, spread * 2 - 1].filter((page) => page >= 1 && page <= totalPages),
+    generationOfPage: (page) => {
+      const first = pages[page - 1]?.[0];
+      return first ? generationOf(first.dexId) : GENERATIONS[0];
+    },
+    entryOf: (card) => (card ? byKey.get(entryOfCard(card)) : undefined),
   };
 }
 
-export function cardsOnPage(page: number): Pokemon[] {
-  return PAGES[page - 1] ?? [];
+/** The plain dex, for anything that needs a pocket list before the app boots. */
+export const BASE_LAYOUT = buildLayout();
+
+export function cardsOnPage(layout: DexLayout, page: number): DexEntry[] {
+  return layout.pages[page - 1] ?? [];
 }
 
 export function pad(id: number): string {

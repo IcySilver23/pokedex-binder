@@ -16,30 +16,34 @@ import {
   type PriceMap,
 } from "../lib/prices";
 import {
-  TOTAL,
   TYPE_COLORS,
   artUrl,
   generationOf,
   inkOn,
   pad,
-  spotOf,
-  type Pokemon,
+  type DexEntry,
+  type DexLayout,
 } from "../lib/dex";
 
 interface Props {
-  entry: Pokemon;
+  entry: DexEntry;
+  layout: DexLayout;
   card: OwnedCard | undefined;
   catalog: Catalog | null;
   prices: PriceMap;
   /** Cheapest value per card name, for printings with no listing of their own. */
   namePrices: Map<string, number>;
   onClose: () => void;
-  onRemove: (dexId: number) => void;
-  onLocate: (dexId: number) => void;
-  onStep: (delta: 1 | -1) => void;
-  onAddCard: (card: CatalogCard) => void;
+  onRemove: () => void;
+  onLocate: () => void;
+  /** Step to the pocket before or after this one. */
+  onStep: (key: string) => void;
+  /** `ownPocket` is true when the sheet is a form's own pocket. */
+  onAddCard: (card: CatalogCard, ownPocket: boolean) => void;
   /** Record which printing of it the copy in this pocket is. */
   onVariants: (variant: Variant | undefined) => void;
+  /** Move the copy into its own form pocket, or back into the species one. */
+  onMoveForm: (form: string | undefined) => void;
 }
 
 /**
@@ -48,6 +52,7 @@ interface Props {
  */
 export function CardSheet({
   entry,
+  layout,
   card,
   catalog,
   prices,
@@ -58,14 +63,26 @@ export function CardSheet({
   onStep,
   onAddCard,
   onVariants,
+  onMoveForm,
 }: Props) {
-  const spot = spotOf(entry.id);
-  const generation = generationOf(entry.id);
+  const spot = layout.spotOf(entry.key);
+  const generation = generationOf(entry.dexId);
+  const index = layout.indexOf(entry.key);
+  const previous = index > 0 ? layout.entries[index - 1] : null;
+  const next = index < layout.entries.length - 1 ? layout.entries[index + 1] : null;
+  /** The catalog entry for the copy in this pocket, which knows its form. */
+  const ownedPrinting = card && catalog ? catalog.byProduct.get(card.productId) : undefined;
+  const formToOffer = entry.form ? undefined : ownedPrinting?.form;
+  const formLabelToOffer = entry.form ? entry.formLabel : ownedPrinting?.formLabel;
 
-  const printings = useMemo(
-    () => (catalog ? catalog.byDex.get(entry.id) ?? [] : []),
-    [catalog, entry.id],
-  );
+  const printings = useMemo(() => {
+    const list = catalog ? catalog.byEntry.get(entry.key) ?? [] : [];
+    // A form's printing can sit in the species pocket (or the other way round
+    // after a move), so the copy in the pocket is always in the list.
+    if (!catalog || !card || list.some((p) => p.productId === card.productId)) return list;
+    const resident = catalog.byProduct.get(card.productId);
+    return resident ? [resident, ...list] : list;
+  }, [catalog, entry.key, card]);
 
   const [pickedId, setPickedId] = useState<number | null>(
     card?.productId ?? printings[0]?.productId ?? null,
@@ -73,17 +90,17 @@ export function CardSheet({
 
   useEffect(() => {
     setPickedId(card?.productId ?? printings[0]?.productId ?? null);
-  }, [entry.id, card?.productId, printings]);
+  }, [entry.key, card?.productId, printings]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
-      else if (event.key === "ArrowRight") onStep(1);
-      else if (event.key === "ArrowLeft") onStep(-1);
+      else if (event.key === "ArrowRight" && next) onStep(next.key);
+      else if (event.key === "ArrowLeft" && previous) onStep(previous.key);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onStep]);
+  }, [onClose, onStep, next, previous]);
 
   const selected = printings.find((p) => p.productId === pickedId) ?? printings[0] ?? null;
   const selectedSet = selected && catalog ? catalog.sets[selected.setIndex] : undefined;
@@ -138,9 +155,9 @@ export function CardSheet({
               </>
             ) : (
               <>
-                <img src={artUrl(entry.id)} alt={entry.name} draggable={false} />
+                <img src={artUrl(entry.dexId)} alt={entry.name} draggable={false} />
                 <span className="hero-foot">
-                  <span className="hero-num">#{pad(entry.id)}</span>
+                  <span className="hero-num">#{pad(entry.dexId)}</span>
                   <strong>{entry.name}</strong>
                 </span>
               </>
@@ -151,7 +168,8 @@ export function CardSheet({
         <div className="sheet-body">
           <div className="sheet-top">
             <span className="eyebrow">
-              {generation.label} · {generation.region} · No. {pad(entry.id)}
+              {generation.label} · {generation.region} · No. {pad(entry.dexId)}
+              {entry.formLabel ? ` · ${entry.formLabel} form` : ""}
             </span>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               ×
@@ -243,6 +261,23 @@ export function CardSheet({
                 : "Placeholder for now — an empty pocket waiting for this card."}
           </p>
 
+          {card && (entry.form || formToOffer) && (
+            <div className="form-note">
+              <span>
+                {entry.form
+                  ? `${entry.name} has a pocket of its own.`
+                  : `This is ${formLabelToOffer} ${entry.pokemon.name} — it sits in the ${entry.pokemon.name} pocket.`}
+              </span>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => onMoveForm(formToOffer)}
+              >
+                {entry.form ? `Move back to ${entry.pokemon.name}` : "Give it its own pocket"}
+              </button>
+            </div>
+          )}
+
           {selectedOwned && card && ownedVariants.length > 0 && (
             <div className="variants">
               <span className="variants-label">This copy</span>
@@ -271,21 +306,21 @@ export function CardSheet({
           )}
 
           <div className="actions">
-            {selectedOwned ? (
-              <button type="button" className="btn ghost" onClick={() => onRemove(entry.id)}>
+                          {selectedOwned ? (
+              <button type="button" className="btn ghost" onClick={onRemove}>
                 Remove card
               </button>
             ) : (
               <button
                 type="button"
                 className="btn primary"
-                onClick={() => selected && onAddCard(selected)}
+                onClick={() => selected && onAddCard(selected, Boolean(entry.form))}
                 disabled={!selected}
               >
                 Add this card
               </button>
             )}
-            <button type="button" className="btn ghost" onClick={() => onLocate(entry.id)}>
+            <button type="button" className="btn ghost" onClick={onLocate}>
               Show in binder
             </button>
             {selected && (
@@ -304,19 +339,19 @@ export function CardSheet({
             <button
               type="button"
               className="step"
-              onClick={() => onStep(-1)}
-              disabled={entry.id <= 1}
+              onClick={() => previous && onStep(previous.key)}
+              disabled={!previous}
             >
               ‹ Prev
             </button>
             <span className="steps-count">
-              #{pad(entry.id)} of {TOTAL}
+              {index + 1} of {layout.entries.length}
             </span>
             <button
               type="button"
               className="step"
-              onClick={() => onStep(1)}
-              disabled={entry.id >= TOTAL}
+              onClick={() => next && onStep(next.key)}
+              disabled={!next}
             >
               Next ›
             </button>
@@ -345,7 +380,7 @@ export function CardSheet({
                     type="button"
                     className={`print${isPicked ? " picked" : ""}${isOwned ? " is-owned" : ""}`}
                     onClick={() => setPickedId(printing.productId)}
-                    onDoubleClick={() => onAddCard(printing)}
+                    onDoubleClick={() => onAddCard(printing, Boolean(entry.form))}
                     aria-pressed={isPicked}
                     title={`${printing.name} — ${set?.name ?? ""} ${printing.number}`}
                   >

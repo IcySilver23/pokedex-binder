@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Catalog, CatalogCard } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
-import { GENERATIONS, pad, pokemon } from "../lib/dex";
+import { GENERATIONS, pad, type DexEntry } from "../lib/dex";
 import { baseName, cheapest, formatPrice, priceLabel, type PriceMap } from "../lib/prices";
 
 interface Row {
+  /** Entry key of the empty pocket. */
+  key: string;
   id: number;
   name: string;
   /** Set abbreviation and printed number, e.g. "BS · 44/102". */
@@ -26,7 +28,9 @@ interface Section {
 }
 
 interface Props {
-  cards: Map<number, OwnedCard>;
+  /** Every pocket, species and enabled forms alike. */
+  entries: DexEntry[];
+  cards: Map<string, OwnedCard>;
   catalog: Catalog | null;
   prices: PriceMap;
   /** Cheapest value per card name, for printings with no listing of their own. */
@@ -44,7 +48,7 @@ function printingLabel(abbr: string | undefined, number: string | undefined): st
  * A card show list: one line per pocket, grouped by generation, with what the
  * whole thing would cost and a plain-text copy for the phone.
  */
-export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Props) {
+export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBack }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const sections = useMemo<Section[]>(() => {
@@ -54,12 +58,11 @@ export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Pro
       let total = 0;
       let priced = 0;
 
-      for (let id = generation.from; id <= generation.to; id += 1) {
-        if (cards.has(id)) continue;
-        const entry = pokemon(id);
-        if (!entry) continue;
+      for (const entry of entries) {
+        if (entry.gen !== generation.num) continue;
+        if (cards.has(entry.key)) continue;
 
-        const prints = catalog.byDex.get(id) ?? [];
+        const prints = catalog.byEntry.get(entry.key) ?? [];
         let best: { card: CatalogCard; value: number } | null = null;
         for (const card of prints) {
           const value = cheapest(prices.get(card.productId));
@@ -71,7 +74,8 @@ export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Pro
           // A printing of its own with a price.
           const set = catalog.sets[best.card.setIndex];
           rows.push({
-            id,
+            key: entry.key,
+            id: entry.dexId,
             name: entry.name,
             printing: printingLabel(set?.abbr, best.card.number),
             text: formatPrice(best.value),
@@ -92,7 +96,8 @@ export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Pro
         const borrowed = first ? namePrices.get(baseName(first.name)) : undefined;
         const set = first ? catalog.sets[first.setIndex] : undefined;
         rows.push({
-          id,
+          key: entry.key,
+          id: entry.dexId,
           name: entry.name,
           printing: printingLabel(set?.abbr, first?.number),
           text: label?.text ?? null,
@@ -107,7 +112,7 @@ export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Pro
 
       return { ...generation, rows, total, priced };
     });
-  }, [cards, catalog, prices, namePrices]);
+  }, [entries, cards, catalog, prices, namePrices]);
 
   const missing = sections.reduce((sum, section) => sum + section.rows.length, 0);
   const total = sections.reduce((sum, section) => sum + section.total, 0);
@@ -236,7 +241,7 @@ export function ShoppingView({ cards, catalog, prices, namePrices, onBack }: Pro
               </h2>
               <ol className="shop-rows">
                 {section.rows.map((row) => (
-                  <li className="shop-row" key={row.id}>
+                  <li className="shop-row" key={row.key}>
                     <span className="shop-num">#{pad(row.id)}</span>
                     <span className="shop-name">{row.name}</span>
                     <span className="shop-print">{row.printing}</span>

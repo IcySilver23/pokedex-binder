@@ -3960,3 +3960,240 @@ img.card-scan {
 .addcard-chips {
   margin-top: 8px;
 }
+
+/* ---------------------------------------------------------------- forms */
+/* A Pokémon form can have a pocket of its own, next to its species. */
+.card .form-tag {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(9, 14, 24, 0.72);
+  color: #cfe1f6;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  backdrop-filter: blur(4px);
+}
+
+.form-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(120, 170, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(80, 130, 220, 0.09);
+  color: #cfe0f4;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.form-note span {
+  flex: 1 1 150px;
+}
+
+.form-note .btn {
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.own-pocket {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #b9c9dd;
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.own-pocket:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #e6f0fb;
+}
+
+.own-pocket.on {
+  border-color: rgba(120, 170, 255, 0.6);
+  background: rgba(90, 140, 240, 0.18);
+  color: #e8f2ff;
+}
+
+.own-pocket-box {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.mini-form {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(120, 170, 255, 0.18);
+  color: #bcd6ff;
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+/* --------------------------------------------------------------- settings */
+.settings {
+  position: relative;
+  flex: none;
+}
+
+.settings-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.settings-chip:hover {
+  color: #dfe9f6;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.settings-chip.on {
+  color: #cfe3ff;
+  border-color: rgba(120, 170, 255, 0.5);
+  background: rgba(90, 140, 240, 0.16);
+}
+
+.settings-chip b {
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.settings-pop {
+  width: 288px;
+  gap: 11px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #e2ecf8;
+}
+
+.settings-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #93a6bc;
+}
+
+.settings-count {
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #6f8299;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 19px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #8fa1b8;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.switch.on {
+  border-color: rgba(120, 170, 255, 0.6);
+  background: rgba(90, 140, 240, 0.35);
+}
+
+.switch.on i {
+  transform: translateX(15px);
+  background: #e8f2ff;
+}
+
+/* The topbar is a single row: on a narrow window the backup status collapses
+   to its dot, so the brand keeps its name and the settings gear has room. */
+@media (max-width: 900px) {
+  .backup-chip span {
+    display: none;
+  }
+
+  .backup-chip {
+    padding: 5px 7px;
+  }
+}
+
+.settings-family {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Offered when a family is switched on and cards of it are still in species
+   slots: move them into the slots that just opened, or leave them be. */
+.settings-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid rgba(120, 170, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(80, 130, 220, 0.1);
+  color: #cfe0f4;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.settings-offer .backup-actions {
+  gap: 6px;
+}

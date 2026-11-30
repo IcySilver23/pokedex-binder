@@ -5,6 +5,9 @@ export interface CatalogSet {
   released: string;
 }
 
+import { entryKey, pokemon } from "./dex";
+import { formOfName } from "./forms";
+
 export interface CatalogCard {
   productId: number;
   /** National dex number, or 0 for Trainer cards, which have no Pokédex pocket. */
@@ -15,6 +18,10 @@ export interface CatalogCard {
   rarity: string;
   type: string;
   hp: string;
+  /** Form this printing carries, when its name has one: "alolan", "teal-mask"… */
+  form?: string;
+  /** The form in words: "Alolan", "Teal Mask". */
+  formLabel?: string;
 }
 
 export interface Catalog {
@@ -24,6 +31,10 @@ export interface Catalog {
   byNumber: Map<string, CatalogCard[]>;
   /** National dex number -> every printing of that species, newest set first. */
   byDex: Map<number, CatalogCard[]>;
+  /** Entry key ("37" or "37:alolan") -> the printings of that pocket. */
+  byEntry: Map<string, CatalogCard[]>;
+  /** Product id -> its card, so a stored copy can be traced back to its form. */
+  byProduct: Map<number, CatalogCard>;
   /** Printed numerator "6" -> every number that starts with it ("6/25", "6/102"). */
   byNumerator: Map<string, string[]>;
 }
@@ -110,20 +121,32 @@ async function fetchCatalog(): Promise<Catalog> {
   const sets = raw.sets;
 
   const cards: CatalogCard[] = raw.cards.map(
-    ([productId, dexId, setIndex, rarityIndex, typeIndex, number, name, hp]) => ({
-      productId,
-      dexId,
-      setIndex,
-      number,
-      name,
-      rarity: raw.rarities[rarityIndex] ?? "",
-      type: raw.types[typeIndex] ?? "",
-      hp,
-    }),
+    ([productId, dexId, setIndex, rarityIndex, typeIndex, number, name, hp]) => {
+      // Forms are read off the name, since TCGplayer only sends one per product.
+      const species = dexId > 0 ? pokemon(dexId)?.name : undefined;
+      const form = species ? formOfName(name, species) : null;
+      const card: CatalogCard = {
+        productId,
+        dexId,
+        setIndex,
+        number,
+        name,
+        rarity: raw.rarities[rarityIndex] ?? "",
+        type: raw.types[typeIndex] ?? "",
+        hp,
+      };
+      if (form) {
+        card.form = form.key;
+        card.formLabel = form.label;
+      }
+      return card;
+    },
   );
 
   const byNumber = new Map<string, CatalogCard[]>();
   const byDex = new Map<number, CatalogCard[]>();
+  const byEntry = new Map<string, CatalogCard[]>();
+  const byProduct = new Map<number, CatalogCard>();
   const byNumerator = new Map<string, string[]>();
 
   for (const card of cards) {
@@ -139,7 +162,16 @@ async function fetchCatalog(): Promise<Catalog> {
     const prints = byDex.get(card.dexId);
     if (prints) prints.push(card);
     else byDex.set(card.dexId, [card]);
+
+    // A form card belongs to its own pocket when that pocket exists; otherwise
+    // it is simply another printing of the species, which is where it lives.
+    const key = entryKey(card.dexId, card.form);
+    const pocket = byEntry.get(key);
+    if (pocket) pocket.push(card);
+    else byEntry.set(key, [card]);
   }
+
+  for (const card of cards) byProduct.set(card.productId, card);
 
   const newestFirst = (a: CatalogCard, b: CatalogCard) => {
     const sa = sets[a.setIndex]?.released ?? "";
@@ -150,6 +182,7 @@ async function fetchCatalog(): Promise<Catalog> {
 
   for (const list of byNumber.values()) list.sort(newestFirst);
   for (const list of byDex.values()) list.sort(newestFirst);
+  for (const list of byEntry.values()) list.sort(newestFirst);
 
   for (const number of byNumber.keys()) {
     const numerator = number.split("/")[0];
@@ -158,5 +191,5 @@ async function fetchCatalog(): Promise<Catalog> {
     else byNumerator.set(numerator, [number]);
   }
 
-  return { sets, cards, byNumber, byDex, byNumerator };
+  return { sets, cards, byNumber, byDex, byEntry, byProduct, byNumerator };
 }

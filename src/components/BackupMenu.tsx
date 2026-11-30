@@ -6,7 +6,7 @@ import type { CustomBinder } from "../lib/custom";
 
 interface Props {
   status: BackupStatus;
-  cards: Map<number, OwnedCard>;
+  cards: Map<string, OwnedCard>;
   custom: CustomBinder[];
   onRestore: (payload: {
     cards: OwnedCard[];

@@ -50,7 +50,7 @@ export async function writeBackup(backup: Backup): Promise<boolean> {
 }
 
 /** Download the binder as a plain JSON file the user keeps wherever they like. */
-export function exportBinder(cards: Map<number, OwnedCard>, custom: CustomBinder[]): void {
+export function exportBinder(cards: Map<string, OwnedCard>, custom: CustomBinder[]): void {
   const payload = {
     app: "pokedex-binder",
     v: 3,
@@ -103,7 +103,7 @@ export function parseBinderFile(
 export type BackupStatus = "checking" | "saving" | "saved" | "offline";
 
 interface Options {
-  cards: Map<number, OwnedCard>;
+  cards: Map<string, OwnedCard>;
   custom: CustomBinder[];
   /** Newest change across both stores, so one stamp covers the whole file. */
   updatedAt: number;

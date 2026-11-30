@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { cardLarge, type Catalog, type CatalogCard } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
-import { pad, spotOf, type Pokemon } from "../lib/dex";
+import { pad, type DexEntry, type DexLayout } from "../lib/dex";
 import { priceLabel, type PriceMap } from "../lib/prices";
 
 interface Props {
-  entry: Pokemon;
+  entry: DexEntry;
+  layout: DexLayout;
   existing: OwnedCard;
   incoming: CatalogCard;
   catalog: Catalog;
@@ -22,6 +23,7 @@ interface Props {
  */
 export function CompareDialog({
   entry,
+  layout,
   existing,
   incoming,
   catalog,
@@ -30,7 +32,7 @@ export function CompareDialog({
   onKeep,
   onReplace,
 }: Props) {
-  const spot = spotOf(entry.id);
+  const spot = layout.spotOf(entry.key);
   const incomingSet = catalog.sets[incoming.setIndex];
   const existingPrice = priceLabel(
     existing.productId,
@@ -141,7 +143,8 @@ export function CompareDialog({
 
         <div className="compare-actions">
           <span className="compare-note">
-            #{pad(entry.id)} · {entry.name} pocket
+            #{pad(entry.dexId)} · {entry.formLabel ? `${entry.formLabel} ${entry.pokemon.name}` : entry.name}{" "}
+            pocket
           </span>
           <div className="actions">
             <button type="button" className="btn ghost" onClick={onKeep}>

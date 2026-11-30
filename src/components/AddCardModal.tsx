@@ -7,6 +7,8 @@ import {
   type CatalogCard,
 } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
+import { formCategory } from "../lib/forms";
+import type { BinderSettings } from "../lib/settings";
 import {
   defaultVariant,
   formatPrice,
@@ -15,20 +17,29 @@ import {
   type PriceLabel,
   type PriceMap,
 } from "../lib/prices";
-import { pad, pokemon, spotOf } from "../lib/dex";
+import { buildLayout, entryKey, pad, pokemon, type DexLayout, type FormRef } from "../lib/dex";
 
 interface Props {
   catalog: Catalog;
+  /** Every pocket as it stands, so the dialog can say where a card lands. */
+  layout: DexLayout;
+  /** Forms already given their own pocket. */
+  forms: readonly FormRef[];
+  /** Binder-wide choices, which decide where a form card lands by default. */
+  settings: BinderSettings;
   /** What is already in the binder, so owned printings can be flagged. */
-  cards: Map<number, OwnedCard>;
+  cards: Map<string, OwnedCard>;
   prices: PriceMap;
   /** Cheapest value per card name, for printings with no listing of their own. */
   namePrices: Map<string, number>;
   /** When set, browse every printing of this species instead of by number. */
   species: number | null;
   onClose: () => void;
-  /** `variant` is the printing picked in the footer, when the card has several. */
-  onConfirm: (card: CatalogCard, variant?: string) => void;
+  /**
+   * `variant` is the printing picked in the footer, when the card has several;
+   * `ownPocket` asks for a form to be given a pocket of its own.
+   */
+  onConfirm: (card: CatalogCard, variant?: string, ownPocket?: boolean) => void;
 }
 
 const MAX_RESULTS = 80;
@@ -37,6 +48,9 @@ const MAX_SUGGESTIONS = 8;
 /** Type a printed number like "6/25", pick the printing, confirm. */
 export function AddCardModal({
   catalog,
+  layout,
+  forms,
+  settings,
   cards,
   prices,
   namePrices,
@@ -49,6 +63,11 @@ export function AddCardModal({
   const [picked, setPicked] = useState<number | null>(null);
   /** Printing chosen in the footer; null means "the card's default printing". */
   const [variant, setVariant] = useState<string | null>(null);
+  /**
+   * Ask for this form to be given a pocket of its own. null follows the binder
+   * settings, so a family switched on does not have to be re-picked per card.
+   */
+  const [ownPocket, setOwnPocket] = useState<boolean | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const key = normalizeNumber(raw);
@@ -163,10 +182,29 @@ export function AddCardModal({
 
   const selected =
     [...exact, ...byName, ...suggested].find((card) => card.productId === picked) ?? null;
-  const spot = selected ? spotOf(selected.dexId) : null;
+  const category = selected?.form ? formCategory(selected.form) : "other";
+  const defaultOwnPocket =
+    category === "regional"
+      ? settings.regionalForms
+      : category === "mega"
+        ? settings.megaForms
+        : false;
+  const wantsOwnPocket = ownPocket ?? defaultOwnPocket;
+  const targetKey = selected
+    ? entryKey(selected.dexId, wantsOwnPocket ? selected.form : undefined)
+    : null;
+  // A form that has no pocket yet still needs a real answer: lay the binder out
+  // with it included so the dialog can name the page and pocket it would take.
+  const spotLayout = useMemo(() => {
+    if (!selected?.form || !wantsOwnPocket) return layout;
+    if (layout.byKey.has(entryKey(selected.dexId, selected.form))) return layout;
+    return buildLayout([...forms, { dexId: selected.dexId, form: selected.form }]);
+  }, [layout, forms, selected, wantsOwnPocket]);
+  const spot = targetKey ? spotLayout.spotOf(targetKey) : null;
   const selectedSet = selected ? catalog.sets[selected.setIndex] : undefined;
-  /** The very same printing is already sitting in its pocket. */
-  const selectedOwned = Boolean(selected && ownedIds.has(selected.productId));
+  const target = targetKey ? cards.get(targetKey) : undefined;
+  /** The very same printing is already sitting in the pocket it is headed for. */
+  const selectedOwned = Boolean(selected && target && target.productId === selected.productId);
   /** The printings TCGplayer lists for the picked card, with their prices. */
   const selectedVariants = selected ? variantsOf(selected.productId, prices) : [];
   // A choice only holds while the pick has that printing; a new pick falls back
@@ -188,12 +226,12 @@ export function AddCardModal({
         onClose();
       } else if (event.key === "Enter" && selected && !selectedOwned) {
         event.preventDefault();
-        onConfirm(selected, activeVariant);
+        onConfirm(selected, activeVariant, wantsOwnPocket);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onConfirm, selected, selectedOwned, activeVariant]);
+  }, [onClose, onConfirm, selected, selectedOwned, activeVariant, wantsOwnPocket]);
 
   const ownedCount = exact.filter((card) => ownedIds.has(card.productId)).length;
 
@@ -306,6 +344,7 @@ export function AddCardModal({
               key={card.productId}
               card={card}
               catalog={catalog}
+              layout={layout}
               species={species}
               owned={ownedIds.has(card.productId)}
               price={priceLabel(card.productId, card.name, prices, namePrices)}
@@ -320,6 +359,7 @@ export function AddCardModal({
               key={card.productId}
               card={card}
               catalog={catalog}
+              layout={layout}
               species={species}
               owned={ownedIds.has(card.productId)}
               price={priceLabel(card.productId, card.name, prices, namePrices)}
@@ -338,6 +378,7 @@ export function AddCardModal({
               key={card.productId}
               card={card}
               catalog={catalog}
+              layout={layout}
               species={species}
               owned={ownedIds.has(card.productId)}
               price={priceLabel(card.productId, card.name, prices, namePrices)}
@@ -360,6 +401,21 @@ export function AddCardModal({
                     ? `Already in your binder — page ${spot.page} · row ${spot.row}, column ${spot.col}`
                     : `${selectedSet?.name} → Page ${spot.page} · Row ${spot.row}, Column ${spot.col}`}
                 </span>
+                {selected.form && !selectedOwned && (
+                  <button
+                    type="button"
+                    className={`own-pocket${wantsOwnPocket ? " on" : ""}`}
+                    aria-pressed={wantsOwnPocket}
+                    onClick={() => setOwnPocket(!wantsOwnPocket)}
+                    title={`${selected.formLabel} ${pokemon(selected.dexId)?.name ?? ""} as its own pocket, instead of ${pokemon(selected.dexId)?.name ?? ""}'s`}
+                  >
+                    <span className="own-pocket-box" aria-hidden="true">
+                      {wantsOwnPocket ? "✓" : ""}
+                    </span>
+                    Its own pocket — {selected.formLabel}{" "}
+                    {pokemon(selected.dexId)?.name ?? selected.name}
+                  </button>
+                )}
                 {!selectedOwned && selectedVariants.length > 1 && (
                   <div className="variant-chips addcard-chips">
                     {selectedVariants.map((option) => (
@@ -385,7 +441,7 @@ export function AddCardModal({
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => onConfirm(selected, activeVariant)}
+                  onClick={() => onConfirm(selected, activeVariant, wantsOwnPocket)}
                 >
                   Add to pocket {spot.pocket}
                 </button>
@@ -407,6 +463,7 @@ export function AddCardModal({
 interface RowProps {
   card: CatalogCard;
   catalog: Catalog;
+  layout: DexLayout;
   species: number | null;
   owned: boolean;
   price: PriceLabel | null;
@@ -418,6 +475,7 @@ interface RowProps {
 function ResultRow({
   card,
   catalog,
+  layout,
   species,
   owned,
   price,
@@ -425,7 +483,9 @@ function ResultRow({
   onPick,
   onConfirm,
 }: RowProps) {
-  const cardSpot = spotOf(card.dexId);
+  // A printing lands in its own form pocket when that pocket already exists.
+  const cardForm = card.form && layout.byKey.has(entryKey(card.dexId, card.form)) ? card.form : undefined;
+  const cardSpot = layout.spotOf(entryKey(card.dexId, cardForm));
   const set = catalog.sets[card.setIndex];
   const entry = pokemon(card.dexId);
 

@@ -14,6 +14,7 @@ import { CompareDialog } from "./components/CompareDialog";
 import { CustomView } from "./components/CustomView";
 import { DexBrowser } from "./components/DexBrowser";
 import { FlightLayer, type Flight, type LandedCard } from "./components/FlightLayer";
+import { SettingsMenu } from "./components/SettingsMenu";
 import { ShoppingView } from "./components/ShoppingView";
 import { useDiskBackup } from "./lib/backup";
 import { cardThumb, loadCatalog, type Catalog, type CatalogCard } from "./lib/catalog";
@@ -25,25 +26,13 @@ import {
   priceOf,
   type PriceMap,
 } from "./lib/prices";
-import { useCollection, type OwnedCard } from "./lib/collection";
+import { keyOfCard, useCollection, type OwnedCard } from "./lib/collection";
 import { useCustomBinders } from "./lib/custom";
-import {
-  GENERATIONS,
-  TOTAL,
-  TOTAL_PAGES,
-  TOTAL_SPREADS,
-  generationOfPage,
-  pageOf,
-  pagesOfSpread,
-  pokemon,
-  spreadOf,
-  spreadStart,
-  spotOf,
-} from "./lib/dex";
+import { buildLayout, entryKey, GENERATIONS, type FormRef } from "./lib/dex";
+import { formCategory } from "./lib/forms";
+import { useBinderSettings } from "./lib/settings";
 
 type View = "binder" | "dex" | "shop" | "custom";
-
-const clampPage = (n: number) => Math.min(TOTAL_PAGES, Math.max(1, n));
 
 /**
  * Longest a fly-in may stay unresolved before the binder settles it by hand.
@@ -67,22 +56,13 @@ interface Flip {
   to: [number | null, number | null];
 }
 
-/**
- * The two halves of a spread, one page number each, with a gap (the inside
- * front cover) opposite page 1.
- */
-function spreadFaces(spread: number): [number | null, number | null] {
-  const pages = pagesOfSpread(spread);
-  return spread <= 1 ? [null, pages[0] ?? null] : [pages[0] ?? null, pages[1] ?? null];
-}
-
 /** The page you were last reading, so a reload does not dump you on page 1. */
 const PAGE_KEY = "pokedex-binder/last-page";
 
 function loadLastPage(): number {
   try {
     const stored = Number(localStorage.getItem(PAGE_KEY));
-    return Number.isFinite(stored) && stored > 0 ? clampPage(Math.round(stored)) : 1;
+    return Number.isFinite(stored) && stored > 0 ? Math.round(stored) : 1;
   } catch {
     return 1;
   }
@@ -100,6 +80,8 @@ export default function App() {
     restoreCustom: custom.replaceAll,
   });
 
+  const { settings, set: setSetting } = useBinderSettings();
+
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [prices, setPrices] = useState<PriceMap>(() => new Map());
@@ -108,8 +90,8 @@ export default function App() {
   const [page, setPage] = useState(loadLastPage);
   // The leaf in the air, if any, and the spreads on either side of it.
   const [flip, setFlip] = useState<Flip | null>(null);
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const [highlight, setHighlight] = useState<number | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const [pageInput, setPageInput] = useState(() => String(page));
 
   // undefined = closed, null = add any card, number = browse that species.
@@ -121,15 +103,95 @@ export default function App() {
     incoming: CatalogCard;
     /** The printing picked in the add dialog, if any. */
     variant?: string;
+    /** True when the form asked for a pocket of its own. */
+    ownPocket?: boolean;
   } | null>(null);
-  const [landing, setLanding] = useState<number | null>(null);
-  const [toast, setToast] = useState<{ dexId: number; side: "top" | "bottom" } | null>(null);
+  const [landing, setLanding] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ key: string; side: "top" | "bottom" } | null>(null);
   const flightToken = useRef(0);
   const flipToken = useRef(0);
   // Bumped when a confirm swaps the view, so the scroll reset happens after
   // React has committed the new (much shorter) document, not before it.
   const [scrollReset, setScrollReset] = useState(0);
   const pageRef = useRef(page);
+
+  /**
+   * The forms that have been given a pocket of their own. A form pocket exists
+   * exactly while a copy of that form sits in it, so the binder never carries
+   * an empty pocket nobody asked for.
+   */
+  /**
+   * The forms the catalog knows about, split by family, so the settings can talk
+   * about how many slots each one is worth and the layout can add them.
+   */
+  const formCatalog = useMemo(() => {
+    const regional: FormRef[] = [];
+    const mega: FormRef[] = [];
+    if (!catalog) return { regional, mega };
+    for (const key of catalog.byEntry.keys()) {
+      const at = key.indexOf(":");
+      if (at < 0) continue;
+      const ref: FormRef = { dexId: Number(key.slice(0, at)), form: key.slice(at + 1) };
+      const category = formCategory(ref.form);
+      if (category === "regional") regional.push(ref);
+      else if (category === "mega") mega.push(ref);
+    }
+    return { regional, mega };
+  }, [catalog]);
+
+  const formCounts = useMemo(
+    () => ({ regional: formCatalog.regional.length, mega: formCatalog.mega.length }),
+    [formCatalog],
+  );
+
+  /**
+   * Cards already in the binder whose printing carries a form, when they are
+   * still sitting in the species pocket. Switching a family on offers to move
+   * them into the slots it just opened.
+   */
+  const formCandidates = useMemo(() => {
+    const out: Record<"regional" | "mega", { key: string; form: string }[]> = {
+      regional: [],
+      mega: [],
+    };
+    if (!catalog) return out;
+    for (const card of cards.values()) {
+      const form = catalog.byProduct.get(card.productId)?.form;
+      if (!form || card.form === form) continue;
+      const category = formCategory(form);
+      if (category === "other") continue;
+      out[category].push({ key: keyOfCard(card), form });
+    }
+    return out;
+  }, [cards, catalog]);
+
+  const moveFormCards = useCallback(
+    (family: "regional" | "mega") => {
+      for (const { key, form } of formCandidates[family]) update(key, { form });
+    },
+    [formCandidates, update],
+  );
+
+  const forms = useMemo<FormRef[]>(() => {
+    const seen = new Map<string, FormRef>();
+    // A slot the user asked for through the settings…
+    if (settings.regionalForms) {
+      for (const ref of formCatalog.regional) seen.set(entryKey(ref.dexId, ref.form), ref);
+    }
+    if (settings.megaForms) {
+      for (const ref of formCatalog.mega) seen.set(entryKey(ref.dexId, ref.form), ref);
+    }
+    // …plus any form that already holds a card, whatever the settings say now.
+    for (const card of cards.values()) {
+      if (!card.form) continue;
+      const key = entryKey(card.dexId, card.form);
+      if (!seen.has(key)) seen.set(key, { dexId: card.dexId, form: card.form });
+    }
+    return [...seen.values()];
+  }, [cards, formCatalog, settings]);
+
+  const layout = useMemo(() => buildLayout(forms), [forms]);
+  const total = layout.entries.length;
 
   useEffect(() => {
     loadCatalog()
@@ -141,32 +203,48 @@ export default function App() {
       .catch(() => undefined);
   }, []);
 
-  const goto = useCallback((next: number) => {
-    const target = clampPage(next);
-    if (target === pageRef.current) return;
+  const jump = useCallback((target: number, limit: number) => {
+    const next = Math.min(Math.max(1, target), Math.max(1, limit));
+    if (next === pageRef.current) return;
     // Any jump other than the next leaf cancels a turn that is still falling.
     setFlip(null);
-    pageRef.current = target;
-    setPage(target);
+    pageRef.current = next;
+    setPage(next);
   }, []);
 
-  const spread = spreadOf(page);
+  const goto = useCallback((next: number) => jump(next, layout.totalPages), [jump, layout]);
+
+  // A form pocket can close (its card removed) and take a page with it.
+  useEffect(() => {
+    if (pageRef.current > layout.totalPages) jump(layout.totalPages, layout.totalPages);
+  }, [layout, jump]);
+
+  const spread = layout.spreadOf(page);
   const previousSpread = spread > 1 ? spread - 1 : null;
-  const nextSpread = spread < TOTAL_SPREADS ? spread + 1 : null;
+  const nextSpread = spread < layout.totalSpreads ? spread + 1 : null;
+
+  /** The two halves of a spread, with a gap opposite page 1 for the cover. */
+  const spreadFaces = useCallback(
+    (which: number): [number | null, number | null] => {
+      const pages = layout.pagesOfSpread(which);
+      return which <= 1 ? [null, pages[0] ?? null] : [pages[0] ?? null, pages[1] ?? null];
+    },
+    [layout],
+  );
 
   /** Turn one leaf: two pages at a time, except the lone first page. */
   const turnSpread = useCallback(
     (delta: 1 | -1) => {
       const target = spread + delta;
-      if (target < 1 || target > TOTAL_SPREADS) return;
+      if (target < 1 || target > layout.totalSpreads) return;
       // A leaf is still in the air: close it and step on, rather than stacking
       // two turns on top of each other.
       if (flip) {
         setFlip(null);
-        goto(spreadStart(target));
+        goto(layout.spreadStart(target));
         return;
       }
-      goto(spreadStart(target));
+      goto(layout.spreadStart(target));
       flipToken.current += 1;
       setFlip({
         key: flipToken.current,
@@ -175,7 +253,7 @@ export default function App() {
         to: spreadFaces(target),
       });
     },
-    [spread, flip, goto],
+    [spread, flip, goto, layout, spreadFaces],
   );
 
   // Reset the scroll once the new view is in the DOM and before the browser
@@ -188,13 +266,13 @@ export default function App() {
   }, [scrollReset]);
 
   const locate = useCallback(
-    (id: number) => {
-      setActiveId(null);
+    (key: string) => {
+      setActiveKey(null);
       setView("binder");
-      goto(pageOf(id));
-      setHighlight(id);
+      goto(layout.pageOf(key));
+      setHighlight(key);
     },
-    [goto],
+    [goto, layout],
   );
 
   useEffect(() => {
@@ -229,7 +307,7 @@ export default function App() {
   }, [flip]);
 
   useEffect(() => {
-    if (activeId !== null || view !== "binder" || addSpecies !== undefined) return;
+    if (activeKey !== null || view !== "binder" || addSpecies !== undefined) return;
     const onKey = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
@@ -243,12 +321,16 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeId, view, addSpecies, turnSpread]);
+  }, [activeKey, view, addSpecies, turnSpread]);
 
   const placeCard = useCallback(
-    (card: CatalogCard, variant?: string) => {
+    (card: CatalogCard, variant?: string, ownPocket?: boolean) => {
       if (!catalog) return;
       const set = catalog.sets[card.setIndex];
+      // A form only gets a pocket when the user asked for one; otherwise the
+      // card simply shares the species pocket like any other printing.
+      const form = ownPocket ? card.form : undefined;
+      const key = entryKey(card.dexId, form);
       const owned: OwnedCard = {
         dexId: card.dexId,
         productId: card.productId,
@@ -263,44 +345,65 @@ export default function App() {
         // Whatever printing was picked while adding; otherwise the card's plain
         // one. The sheet can move the copy to any printing it actually has.
         variant: variant ?? defaultVariant(card.productId, prices),
+        ...(form ? { form } : {}),
       };
 
-      const spot = spotOf(card.dexId);
+      // The pocket may be new (a form's first copy) and shift every page after
+      // it, so the target is measured in the layout that is about to exist.
+      const nextForms =
+        form && !layout.byKey.has(key) ? [...forms, { dexId: card.dexId, form }] : forms;
+      const spotLayout = nextForms === forms ? layout : buildLayout(nextForms);
+      const spot = spotLayout.spotOf(key);
+
       setAddSpecies(undefined);
-      setActiveId(null);
+      setActiveKey(null);
       setToast(null);
       setView("binder");
       setScrollReset((token) => token + 1);
-      goto(spot.page);
-      setLanding(card.dexId);
+      jump(spot.page, spotLayout.totalPages);
+      setLanding(key);
       add(owned);
       flightToken.current += 1;
       setFlight({ token: flightToken.current, card: owned });
     },
-    [catalog, add, goto, prices],
+    [catalog, add, jump, prices, layout, forms],
   );
 
-  /** Adding a different printing for a Pokémon you already own asks first. */
+  /** Adding a different printing for a pocket that already holds one asks first. */
   const confirmAdd = useCallback(
-    (card: CatalogCard, variant?: string) => {
-      const existing = cards.get(card.dexId);
+    (card: CatalogCard, variant?: string, ownPocket?: boolean) => {
+      const key = entryKey(card.dexId, ownPocket ? card.form : undefined);
+      const existing = cards.get(key);
       if (existing && existing.productId !== card.productId) {
-        setCompare({ existing, incoming: card, variant });
+        setCompare({ existing, incoming: card, variant, ownPocket });
         return;
       }
-      placeCard(card, variant);
+      placeCard(card, variant, ownPocket);
     },
     [cards, placeCard],
   );
 
-  const handleLand = useCallback(({ dexId, top, height }: LandedCard) => {
+  /** Move the copy in a pocket into its form's own pocket, or back again. */
+  const moveForm = useCallback(
+    (key: string, form: string | undefined) => {
+      const card = cards.get(key);
+      if (!card) return;
+      const nextKey = entryKey(card.dexId, form);
+      update(key, { form });
+      setActiveKey(nextKey);
+      setLanding(null);
+    },
+    [cards, update],
+  );
+
+  const handleLand = useCallback(({ key, top, height }: LandedCard) => {
     setLanding(null);
     setFlight(null);
-    setHighlight(dexId);
+    setHighlight(key);
     // Announce from the opposite end of the screen, so the confirmation never
     // sits on top of the card it is describing.
     const centre = top + height / 2;
-    setToast({ dexId, side: centre > window.innerHeight / 2 ? "top" : "bottom" });
+    setToast({ key, side: centre > window.innerHeight / 2 ? "top" : "bottom" });
   }, []);
 
   // The fly-in reports back in about a second. If it was interrupted —
@@ -313,7 +416,7 @@ export default function App() {
     if (!flight) return;
     const { card } = flight;
     const timer = window.setTimeout(() => {
-      handleLand({ dexId: card.dexId, top: window.innerHeight, height: 0 });
+      handleLand({ key: keyOfCard(card), top: window.innerHeight, height: 0 });
     }, FLIGHT_GUARD_MS);
     return () => window.clearTimeout(timer);
   }, [flight, handleLand]);
@@ -321,18 +424,17 @@ export default function App() {
   const genStats = useMemo(
     () =>
       GENERATIONS.map((generation) => {
+        const entries = layout.entries.filter((entry) => entry.gen === generation.num);
         let have = 0;
-        for (const id of cards.keys()) {
-          if (id >= generation.from && id <= generation.to) have += 1;
-        }
-        return { ...generation, have, size: generation.to - generation.from + 1 };
+        for (const entry of entries) if (cards.has(entry.key)) have += 1;
+        return { ...generation, have, size: entries.length };
       }),
-    [cards],
+    [layout, cards],
   );
 
-  const activeGen = generationOfPage(page).num;
-  const pct = Math.round((count / TOTAL) * 1000) / 10;
-  const active = activeId === null ? null : pokemon(activeId) ?? null;
+  const activeGen = layout.generationOfPage(page).num;
+  const pct = Math.round((count / Math.max(1, total)) * 1000) / 10;
+  const active = activeKey === null ? null : layout.byKey.get(activeKey) ?? null;
   /** What the whole binder is worth, from the market price of each owned card. */
   const totalValue = useMemo(() => {
     let sum = 0;
@@ -348,9 +450,16 @@ export default function App() {
     [catalog, prices],
   );
 
-  const compareEntry = compare ? pokemon(compare.incoming.dexId) : undefined;
-  const toastCard = toast ? cards.get(toast.dexId) : undefined;
-  const toastSpot = toast ? spotOf(toast.dexId) : null;
+  const compareEntry = compare
+    ? layout.byKey.get(
+        entryKey(
+          compare.incoming.dexId,
+          compare.ownPocket ? compare.incoming.form : undefined,
+        ),
+      )
+    : undefined;
+  const toastCard = toast ? cards.get(toast.key) : undefined;
+  const toastSpot = toast ? layout.spotOf(toast.key) : null;
 
   // While a leaf is turning, the binder shows a mixed spread: the page under
   // the leaf stays as it was, the page it uncovers is already the new one.
@@ -367,19 +476,20 @@ export default function App() {
     prefix: string,
   ) =>
     face === null ? (
-      <CoverPanel key={`${prefix}-cover`} count={count} />
+      <CoverPanel key={`${prefix}-cover`} count={count} total={total} />
     ) : (
       <BinderPage
         key={`${prefix}-${face}`}
         page={face}
         side={index === 0 ? "left" : "right"}
         decorative={decorative}
+        layout={layout}
         cards={cards}
         prices={prices}
         namePrices={namePrices}
         highlight={highlight}
         landing={landing}
-        onOpen={setActiveId}
+        onOpen={setActiveKey}
       />
     );
 
@@ -405,7 +515,7 @@ export default function App() {
             <div className="brand-text">
               <strong>Pokédex Binder</strong>
               <small>
-                {count === 0 ? "No cards placed yet" : `${count} of ${TOTAL} cards in the binder`}
+                {count === 0 ? "No cards placed yet" : `${count} of ${total} cards in the binder`}
               </small>
             </div>
           </div>
@@ -444,6 +554,17 @@ export default function App() {
             <span aria-hidden="true">+</span> Add card
           </button>
 
+          <SettingsMenu
+            settings={settings}
+            onChange={setSetting}
+            counts={formCounts}
+            ownedInSlots={{
+              regional: formCandidates.regional.length,
+              mega: formCandidates.mega.length,
+            }}
+            onMoveForms={moveFormCards}
+          />
+
           <BackupMenu
             status={backup}
             cards={cards}
@@ -475,7 +596,7 @@ export default function App() {
             </div>
           )}
 
-          <div className="progress" title={`${count} of ${TOTAL} cards collected`}>
+          <div className="progress" title={`${count} of ${total} pockets collected`}>
             <span className="progress-num">{pct}%</span>
             <span className="bar">
               <i style={{ width: `${pct}%` }} />
@@ -492,7 +613,7 @@ export default function App() {
                 key={generation.num}
                 type="button"
                 className={`chip${activeGen === generation.num ? " active" : ""}`}
-                onClick={() => goto(pageOf(generation.from))}
+                onClick={() => goto(layout.pageOf(String(generation.from)))}
                 title={`Jump to ${generation.region}`}
               >
                 {generation.label}
@@ -552,7 +673,7 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div className="binder-plate">NATIONAL DEX · 1025</div>
+                <div className="binder-plate">NATIONAL DEX · {total}</div>
               </div>
 
               <div className="pagebar">
@@ -574,7 +695,7 @@ export default function App() {
                     onChange={(event) => setPageInput(event.target.value)}
                     onBlur={() => setPageInput(String(page))}
                   />
-                  <span>of {TOTAL_PAGES}</span>
+                  <span>of {layout.totalPages}</span>
                 </form>
                 <button
                   type="button"
@@ -602,13 +723,16 @@ export default function App() {
         </main>
       ) : view === "dex" ? (
         <DexBrowser
+          entries={layout.entries}
+          layout={layout}
           cards={cards}
-          onOpen={setActiveId}
+          onOpen={setActiveKey}
           onAdd={(dexId) => setAddSpecies(dexId)}
           onShopping={() => switchView("shop")}
         />
       ) : view === "shop" ? (
         <ShoppingView
+          entries={layout.entries}
           cards={cards}
           catalog={catalog}
           prices={prices}
@@ -616,36 +740,36 @@ export default function App() {
           onBack={() => switchView("dex")}
         />
       ) : (
-                  <CustomView
-            catalog={catalog}
-            prices={prices}
-            namePrices={namePrices}
-            store={custom}
-          />
+        <CustomView catalog={catalog} prices={prices} namePrices={namePrices} store={custom} />
       )}
 
       {active && (
         <CardSheet
           entry={active}
-          card={cards.get(active.id)}
+          layout={layout}
+          card={cards.get(active.key)}
           catalog={catalog}
           prices={prices}
           namePrices={namePrices}
-          onClose={() => setActiveId(null)}
-          onRemove={remove}
-          onLocate={locate}
-          onStep={(delta) => {
-            const next = active.id + delta;
-            if (next >= 1 && next <= TOTAL) setActiveId(next);
+          onClose={() => setActiveKey(null)}
+          onRemove={() => {
+            remove(active.key);
+            setActiveKey(null);
           }}
-          onAddCard={confirmAdd}
-          onVariants={(variant) => update(active.id, { variant })}
+          onLocate={() => locate(active.key)}
+          onStep={(key) => setActiveKey(key)}
+          onAddCard={(card, ownPocket) => confirmAdd(card, undefined, ownPocket)}
+          onVariants={(variant) => update(active.key, { variant })}
+          onMoveForm={(form) => moveForm(active.key, form)}
         />
       )}
 
       {addSpecies !== undefined && catalog && (
         <AddCardModal
           catalog={catalog}
+          layout={layout}
+          forms={forms}
+          settings={settings}
           cards={cards}
           prices={prices}
           namePrices={namePrices}
@@ -658,6 +782,7 @@ export default function App() {
       {compare && compareEntry && catalog && (
         <CompareDialog
           entry={compareEntry}
+          layout={layout}
           existing={compare.existing}
           incoming={compare.incoming}
           catalog={catalog}
@@ -665,9 +790,9 @@ export default function App() {
           namePrices={namePrices}
           onKeep={() => setCompare(null)}
           onReplace={() => {
-            const { incoming, variant } = compare;
+            const { incoming, variant, ownPocket } = compare;
             setCompare(null);
-            placeCard(incoming, variant);
+            placeCard(incoming, variant, ownPocket);
           }}
         />
       )}

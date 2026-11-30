@@ -1,10 +1,10 @@
 import { cardImage } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
-import { artUrl, pad, type Pokemon } from "../lib/dex";
+import { artUrl, pad, type DexEntry } from "../lib/dex";
 import { variantLabel, variantShort, type PriceLabel } from "../lib/prices";
 
 interface Props {
-  entry: Pokemon;
+  entry: DexEntry;
   card: OwnedCard | undefined;
   /**
    * Value of the owned printing: its own market price, or an estimate borrowed
@@ -14,7 +14,8 @@ interface Props {
   /** True while this pocket's card is still flying in. */
   landing: boolean;
   highlighted: boolean;
-  onOpen: (id: number) => void;
+  /** Entry key of the pocket: "37", or "37:alolan" for a form with its own. */
+  onOpen: (key: string) => void;
   /**
    * Painted on a turning leaf: the same picture, but nothing to click and no
    * `data-card` anchor for the fly-in to mistake for the real pocket.
@@ -47,7 +48,7 @@ export function PocketCard({
     <span className="sleeve">
       <span
         className={`card ${showCard ? "has-art" : "missing"}`}
-        data-card={decorative ? undefined : entry.id}
+        data-card={decorative ? undefined : entry.key}
       >
         {showCard && card ? (
           <>
@@ -84,7 +85,7 @@ export function PocketCard({
           <>
             <img
               className="card-art"
-              src={artUrl(entry.id)}
+              src={artUrl(entry.dexId)}
               alt=""
               loading="lazy"
               draggable={false}
@@ -93,11 +94,12 @@ export function PocketCard({
               }}
             />
             <span className="card-foot">
-              <span className="card-num">#{pad(entry.id)}</span>
+              <span className="card-num">#{pad(entry.dexId)}</span>
               <span className="card-nm">{entry.name}</span>
             </span>
           </>
         )}
+        {entry.formLabel && <span className="form-tag">{entry.formLabel}</span>}
       </span>
     </span>
   );
@@ -110,8 +112,8 @@ export function PocketCard({
     <button
       type="button"
       className={`pocket${highlighted ? " pulse" : ""}`}
-      data-pocket={entry.id}
-      onClick={() => onOpen(entry.id)}
+      data-pocket={entry.key}
+      onClick={() => onOpen(entry.key)}
       aria-label={
         showCard && card
           ? `${entry.name}, ${card.number} from ${card.setName}${

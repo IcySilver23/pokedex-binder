@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cardImage } from "../lib/catalog";
-import type { OwnedCard } from "../lib/collection";
+import { keyOfCard, type OwnedCard } from "../lib/collection";
 import { insertKeyframes, INSERT_MS } from "../lib/insert";
 
 export interface Flight {
@@ -9,7 +9,8 @@ export interface Flight {
 }
 
 export interface LandedCard {
-  dexId: number;
+  /** Entry key of the pocket the card settled into. */
+  key: string;
   /** Viewport position of the pocket the card settled into. */
   top: number;
   height: number;
@@ -49,7 +50,7 @@ export function FlightLayer({ flight, onLand }: Props) {
 
   useEffect(() => {
     const element = cardRef.current;
-    const dexId = flight.card.dexId;
+    const pocketKey = keyOfCard(flight.card);
     let cancelled = false;
     let reported = false;
     // False until the animation is actually running. StrictMode mounts effects
@@ -60,7 +61,7 @@ export function FlightLayer({ flight, onLand }: Props) {
     const finish = (top = window.innerHeight, height = 0) => {
       if (cancelled || reported) return;
       reported = true;
-      landRef.current({ dexId, top, height });
+      landRef.current({ key: pocketKey, top, height });
     };
 
     // Nothing to fly: drop the card into its pocket straight away instead of
@@ -97,7 +98,7 @@ export function FlightLayer({ flight, onLand }: Props) {
       await nextFrame();
       if (cancelled || reported) return;
 
-      const target = document.querySelector(`[data-card="${dexId}"]`);
+      const target = document.querySelector(`[data-card="${pocketKey}"]`);
       if (!(target instanceof HTMLElement)) {
         finish();
         return;
@@ -138,7 +139,7 @@ export function FlightLayer({ flight, onLand }: Props) {
       if (!reported && began && flightRef.current.token === flight.token) finish();
       cancelled = true;
     };
-  }, [flight.token, flight.card.dexId]);
+  }, [flight.token, flight.card.dexId, flight.card.form]);
 
   return (
     <div className="flight" ref={cardRef} aria-hidden="true">

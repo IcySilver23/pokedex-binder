@@ -3,20 +3,22 @@ import { cardThumb } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
 import {
   ALL_TYPES,
-  DEX,
   GENERATIONS,
   TYPE_COLORS,
   artUrl,
   generationOf,
   pad,
-  spotOf,
-  type Pokemon,
+  type DexEntry,
+  type DexLayout,
   type TypeName,
 } from "../lib/dex";
 
 interface Props {
-  cards: Map<number, OwnedCard>;
-  onOpen: (id: number) => void;
+  /** Every pocket: the species, plus any form given its own. */
+  entries: DexEntry[];
+  layout: DexLayout;
+  cards: Map<string, OwnedCard>;
+  onOpen: (key: string) => void;
   onAdd: (dexId: number) => void;
   onShopping: () => void;
 }
@@ -30,7 +32,7 @@ const STATUS_OPTIONS: { key: Status; label: string }[] = [
 ];
 
 /** Search the dex and open a printing for any Pokémon. */
-export function DexBrowser({ cards, onOpen, onAdd, onShopping }: Props) {
+export function DexBrowser({ entries, layout, cards, onOpen, onAdd, onShopping }: Props) {
   const [query, setQuery] = useState("");
   const [gen, setGen] = useState(0);
   const [type, setType] = useState<TypeName | "">("");
@@ -40,16 +42,16 @@ export function DexBrowser({ cards, onOpen, onAdd, onShopping }: Props) {
     const term = query.trim().toLowerCase();
     const asNumber = /^#?\d{1,4}$/.test(term) ? Number(term.replace("#", "")) : NaN;
 
-    return DEX.filter((entry) => {
+    return entries.filter((entry) => {
       if (gen && entry.gen !== gen) return false;
       if (type && !entry.types.includes(type)) return false;
-      if (status === "owned" && !cards.has(entry.id)) return false;
-      if (status === "missing" && cards.has(entry.id)) return false;
+      if (status === "owned" && !cards.has(entry.key)) return false;
+      if (status === "missing" && cards.has(entry.key)) return false;
       if (!term) return true;
-      if (!Number.isNaN(asNumber) && entry.id === asNumber) return true;
+      if (!Number.isNaN(asNumber) && entry.dexId === asNumber) return true;
       return entry.name.toLowerCase().includes(term);
     });
-  }, [query, gen, type, status, cards]);
+  }, [entries, query, gen, type, status, cards]);
 
   return (
     <main className="view dex">
@@ -125,7 +127,7 @@ export function DexBrowser({ cards, onOpen, onAdd, onShopping }: Props) {
             title="Every empty pocket, with its cheapest printing and a copyable list"
           >
             Shopping list
-            <b>{DEX.length - cards.size}</b>
+            <b>{entries.length - cards.size}</b>
           </button>
         </div>
       </div>
@@ -141,9 +143,10 @@ export function DexBrowser({ cards, onOpen, onAdd, onShopping }: Props) {
       <div className="grid">
         {results.map((entry) => (
           <MiniCard
-            key={entry.id}
+            key={entry.key}
             entry={entry}
-            card={cards.get(entry.id)}
+            layout={layout}
+            card={cards.get(entry.key)}
             onOpen={onOpen}
             onAdd={onAdd}
           />
@@ -156,14 +159,15 @@ export function DexBrowser({ cards, onOpen, onAdd, onShopping }: Props) {
 }
 
 interface MiniProps {
-  entry: Pokemon;
+  entry: DexEntry;
+  layout: DexLayout;
   card: OwnedCard | undefined;
-  onOpen: (id: number) => void;
+  onOpen: (key: string) => void;
   onAdd: (dexId: number) => void;
 }
 
-function MiniCard({ entry, card, onOpen, onAdd }: MiniProps) {
-  const spot = spotOf(entry.id);
+function MiniCard({ entry, layout, card, onOpen, onAdd }: MiniProps) {
+  const spot = layout.spotOf(entry.key);
   const tint = TYPE_COLORS[entry.types[0] ?? "normal"];
 
   return (
@@ -171,25 +175,30 @@ function MiniCard({ entry, card, onOpen, onAdd }: MiniProps) {
       <button
         type="button"
         className="mini-open"
-        onClick={() => onOpen(entry.id)}
-        aria-label={`${entry.name}, #${pad(entry.id)}, page ${spot.page}`}
+        onClick={() => onOpen(entry.key)}
+        aria-label={`${entry.name}, #${pad(entry.dexId)}, page ${spot.page}`}
       >
         <span
           className="mini-art"
           style={card ? undefined : { background: `linear-gradient(165deg, ${tint}30, ${tint}08)` }}
         >
           <img
-            src={card ? cardThumb(card.productId) : artUrl(entry.id)}
+            src={card ? cardThumb(card.productId) : artUrl(entry.dexId)}
             alt=""
             loading="lazy"
             draggable={false}
           />
         </span>
         <span className="mini-meta">
-          <span className="mini-num">#{pad(entry.id)}</span>
-          <span className="mini-name">{entry.name}</span>
+          <span className="mini-num">#{pad(entry.dexId)}</span>
+          <span className="mini-name">
+            {entry.name}
+            {entry.formLabel && <em className="mini-form">{entry.formLabel}</em>}
+          </span>
           <span className="mini-loc">
-            {card ? `${card.setAbbr || "Set"} · ${card.number}` : `p.${spot.page} · ${generationOf(entry.id).label}`}
+            {card
+              ? `${card.setAbbr || "Set"} · ${card.number}`
+              : `p.${spot.page} · ${generationOf(entry.dexId).label}`}
           </span>
         </span>
       </button>
@@ -201,7 +210,7 @@ function MiniCard({ entry, card, onOpen, onAdd }: MiniProps) {
         <button
           type="button"
           className="mini-add"
-          onClick={() => onAdd(entry.id)}
+          onClick={() => onAdd(entry.dexId)}
           aria-label={`Add a card for ${entry.name}`}
           title={`Add a card for ${entry.name}`}
         >
