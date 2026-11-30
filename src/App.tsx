@@ -16,7 +16,8 @@ import { DexBrowser } from "./components/DexBrowser";
 import { FlightLayer, type Flight, type LandedCard } from "./components/FlightLayer";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { ShoppingView } from "./components/ShoppingView";
-import { useDiskBackup } from "./lib/backup";
+import { binderPayload, useDiskBackup } from "./lib/backup";
+import { useFileBackup } from "./lib/fileBackup";
 import { cardThumb, loadCatalog, type Catalog, type CatalogCard } from "./lib/catalog";
 import {
   buildNamePrices,
@@ -53,6 +54,29 @@ const FAMILY_OF: Record<keyof BinderSettings, FormCategory> = {
   megaForms: "mega",
   otherForms: "other",
 };
+
+const FAMILY_LABEL: Record<keyof BinderSettings, string> = {
+  regionalForms: "Regional forms",
+  megaForms: "Mega evolutions",
+  otherForms: "Other forms",
+};
+
+/** How long a just-done removal or switch-off can be taken back. */
+const UNDO_MS = 9000;
+
+/**
+ * What the undo bar can take back — the one change it was made for, spelled out
+ * so undoing it cannot reach anything the user did afterwards.
+ */
+type UndoAction =
+  | { id: number; label: string; kind: "card"; key: string; card: OwnedCard }
+  | {
+      id: number;
+      label: string;
+      kind: "family";
+      setting: keyof BinderSettings;
+      moved: { formKey: string; speciesKey: string; card: OwnedCard }[];
+    };
 
 /**
  * How long a leaf takes to fall. Must match the `.flip-leaf` animation in
@@ -101,6 +125,17 @@ export default function App() {
     restoreCustom: custom.replaceAll,
     restoreSettings: replaceSettings,
   });
+
+  // The same JSON an export writes, rewritten to a file the user picked as the
+  // binder changes — the browser copy alone is one "clear data" from gone.
+  const snapshotText = useMemo(
+    () => binderPayload(cards, custom.binders, settings),
+    [cards, custom.binders, settings],
+  );
+  const fileSave = useFileBackup(snapshotText);
+
+  /** One step back after a removal or a family switched off. */
+  const [undo, setUndo] = useState<UndoAction | null>(null);
 
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -226,6 +261,12 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [moveNotice]);
 
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
+
   /**
    * Cards you own whose printing carries a form, still sitting in the species
    * pocket. Switching a family on offers to move them into the new slots.
@@ -318,6 +359,8 @@ export default function App() {
     (family: FormCategory) => {
       const back: { key: string; card: OwnedCard }[] = [];
       const kept: string[] = [];
+      /** Exactly which cards changed pocket, so a switch-off can be undone. */
+      const moved: { formKey: string; speciesKey: string; card: OwnedCard }[] = [];
       for (const card of cards.values()) {
         if (!card.form || formCategory(card.form) !== family) continue;
         const home = entryKey(card.dexId);
@@ -328,23 +371,71 @@ export default function App() {
         }
         update(keyOfCard(card), { form: undefined });
         back.push({ key: home, card: { ...card, form: undefined } });
+        moved.push({ formKey: keyOfCard(card), speciesKey: home, card });
       }
-      if (!back.length) return;
+      if (!back.length) return moved;
       setMovedKeys(new Set(back.map((item) => item.key)));
       setMoveNotice({ direction: "out", names: back.map((item) => item.card.name), kept });
       setScrollReset((token) => token + 1);
       queueFlights(back.map((item) => item.card));
+      return moved;
     },
     [cards, update, queueFlights],
   );
 
   const changeFamily = useCallback(
     (key: keyof BinderSettings, value: boolean) => {
+      if (value) {
+        setSetting(key, value);
+        return;
+      }
+      // Switching a family off folds its cards into species pockets; the cards
+      // that actually moved are the whole of what undo has to give back.
+      const moved = moveCardsBack(FAMILY_OF[key]);
       setSetting(key, value);
-      if (!value) moveCardsBack(FAMILY_OF[key]);
+      if (moved.length) {
+        setUndo({
+          id: Date.now(),
+          kind: "family",
+          setting: key,
+          moved,
+          label: `${FAMILY_LABEL[key]} off — ${moved.length} card${
+            moved.length === 1 ? "" : "s"
+          } moved back`,
+        });
+      }
     },
     [setSetting, moveCardsBack],
   );
+
+  /**
+   * Put back only what the undo bar is about: the removed card into the pocket
+   * it came out of, or the exact cards a switch-off moved — and only while that
+   * pocket still holds what the change left there. Anything done since stands.
+   */
+  const undoNow = useCallback(() => {
+    const action = undo;
+    if (!action) return;
+    const next = new Map(cards);
+    let changed = false;
+    if (action.kind === "card") {
+      if (!next.has(action.key)) {
+        next.set(action.key, action.card);
+        changed = true;
+      }
+    } else {
+      for (const item of action.moved) {
+        const occupant = next.get(item.speciesKey);
+        if (occupant && occupant.productId !== item.card.productId) continue;
+        next.delete(item.speciesKey);
+        next.set(item.formKey, item.card);
+        changed = true;
+      }
+      if (changed) setSetting(action.setting, true);
+    }
+    if (changed) replaceAll([...next.values()], Date.now());
+    setUndo(null);
+  }, [undo, cards, replaceAll, setSetting]);
 
 
   const spread = layout.spreadOf(page);
@@ -721,6 +812,7 @@ export default function App() {
             cards={cards}
             custom={custom.binders}
             settings={settings}
+            fileSave={fileSave}
             onRestore={({ cards: list, custom: binders, settings: next, updatedAt: when }) => {
               replaceAll(list, when);
               if (binders) custom.replaceAll(binders, when);
@@ -886,6 +978,7 @@ export default function App() {
       ) : view === "shop" ? (
         <ShoppingView
           entries={layout.entries}
+          layout={layout}
           cards={cards}
           catalog={catalog}
           prices={prices}
@@ -906,6 +999,16 @@ export default function App() {
           namePrices={namePrices}
           onClose={() => setActiveKey(null)}
           onRemove={() => {
+            const card = cards.get(active.key);
+            if (card) {
+              setUndo({
+                id: Date.now(),
+                kind: "card",
+                key: active.key,
+                card,
+                label: `${card.name} taken out of its pocket`,
+              });
+            }
             remove(active.key);
             setActiveKey(null);
           }}
@@ -967,6 +1070,23 @@ export default function App() {
               holds a card.
             </em>
           )}
+        </div>
+      )}
+
+      {undo && (
+        <div className="undo-toast" role="status" aria-live="polite">
+          <span>{undo.label}</span>
+          <button type="button" className="btn undo-btn" onClick={undoNow}>
+            Undo
+          </button>
+          <button
+            type="button"
+            className="undo-close"
+            onClick={() => setUndo(null)}
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
         </div>
       )}
 

@@ -8,7 +8,8 @@ custom binders with their own layouts, spans and pictures.
 
 Prices are TCGplayer market prices, per printing (Normal, Reverse Holofoil,
 Holofoil, 1st Edition, …), so a reverse-holo copy is worth what a reverse holo is
-worth. A shopping list collects every empty pocket and its cheapest printing.
+worth. A shopping list collects every empty pocket and its cheapest printing,
+grouped by generation for the card show or by binder page for filling it.
 
 ## Run it
 
@@ -94,9 +95,18 @@ existed still import; they leave your current settings alone.
 In your browser, plus a `binder-data.json` file beside the project when you run
 the dev or preview server (that file is git-ignored — it is yours). When the site
 is served from a plain static host there is no server to write that file, so the
-browser copy is the only one; use **Export** in the header to keep a JSON backup
-and **Import** to restore it — settings included, so the binder comes back laid
-out the way it was saved.
+browser copy would be the only one — which is one "clear site data" from gone.
+
+The backup chip in the header covers that. **Save to a file…** asks for a JSON
+file once and then rewrites it a moment after every change, so the copy on disk
+stays current without anyone remembering to export. A later visit asks for
+permission to write it again (browsers insist on a click), and the chip says when
+that is needed. Browsers without the File System Access API are told to use
+**Export** instead, which writes the same JSON by hand, settings included.
+
+**Import** restores a file — or keeps what you have and adds what the file brings
+with **Add to binder**: pockets already filled are left alone, so two exports can
+be combined without either one being lost.
 
 ## Data
 

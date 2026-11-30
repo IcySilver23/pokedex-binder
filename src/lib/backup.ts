@@ -59,23 +59,38 @@ export async function writeBackup(backup: Backup): Promise<boolean> {
   }
 }
 
+/**
+ * The binder as one JSON document — what Export writes, and what the auto-save
+ * file holds, so either can be imported again.
+ */
+export function binderPayload(
+  cards: Map<string, OwnedCard>,
+  custom: CustomBinder[],
+  settings: BinderSettings,
+): string {
+  return JSON.stringify(
+    {
+      app: "pokedex-binder",
+      v: 3,
+      exportedAt: new Date().toISOString(),
+      cards: [...cards.values()],
+      custom,
+      // The slots the binder was laid out with, so restoring the file restores
+      // the same pages.
+      settings,
+    },
+    null,
+    2,
+  );
+}
+
 /** Download the binder as a plain JSON file the user keeps wherever they like. */
 export function exportBinder(
   cards: Map<string, OwnedCard>,
   custom: CustomBinder[],
   settings: BinderSettings,
 ): void {
-  const payload = {
-    app: "pokedex-binder",
-    v: 3,
-    exportedAt: new Date().toISOString(),
-    cards: [...cards.values()],
-    custom,
-    // The slots the binder was laid out with, so restoring the file restores
-    // the same pages.
-    settings,
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+  const blob = new Blob([binderPayload(cards, custom, settings)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);

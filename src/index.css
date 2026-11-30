@@ -4279,3 +4279,182 @@ img.card-scan {
     transform: translate(-50%, 6px);
   }
 }
+
+/* Taking back a removal or a family switch ----------------------------- */
+.undo-toast {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 9px 10px 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(14, 21, 32, 0.97);
+  box-shadow: 0 18px 40px -18px #000;
+  font-size: 11.5px;
+  color: #dfe9f6;
+  animation: reportIn 0.16s ease-out;
+}
+
+.undo-btn {
+  flex: none;
+  padding: 5px 11px;
+}
+
+.undo-close {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.undo-close:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Filling the binder page by page ------------------------------------- */
+.shop-modes {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.shop-mode {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.shop-mode:hover {
+  color: var(--text);
+}
+
+.shop-mode.active {
+  background: rgba(233, 196, 106, 0.14);
+  color: #ffe6a8;
+}
+
+.shop-print {
+  flex: none;
+  padding: 7px 11px;
+}
+
+.shop.page-mode .shop-row {
+  grid-template-columns: 52px 62px minmax(110px, 1fr) minmax(104px, auto) 70px;
+}
+
+.shop-spot {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The file the binder writes itself ----------------------------------- */
+.file-save {
+  margin: 12px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.file-save-title {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #93866c;
+}
+
+.backup-chip.filed i {
+  background: var(--green);
+}
+
+/* Printing the list for the sorting table ----------------------------- */
+@media print {
+  .topbar,
+  .shop-back,
+  .shop-copy,
+  .shop-modes,
+  .shop-print,
+  .shop-hint,
+  .shop-notice,
+  .genbar,
+  .pager,
+  .pagebar,
+  .move-toast,
+  .undo-toast,
+  .toast {
+    display: none !important;
+  }
+
+  body,
+  .app,
+  .view.shop {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .shop-head {
+    position: static;
+    margin: 0 0 10px;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .shop-stat,
+  .shop-stat strong,
+  .shop-gen h2,
+  .shop-gen-name em,
+  .shop-gen-sum,
+  .shop-name,
+  .shop-print,
+  .shop-num,
+  .shop-spot,
+  .shop-price {
+    color: #000 !important;
+  }
+
+  .shop-gen {
+    margin-top: 12px;
+    break-inside: avoid;
+  }
+
+  .shop-rows {
+    border-color: #bbb;
+    border-radius: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  .shop-row {
+    border-color: #ddd !important;
+    background: none !important;
+    padding: 3px 6px;
+    break-inside: avoid;
+  }
+
+  .shop.page-mode .shop-row {
+    grid-template-columns: 46px 52px minmax(90px, 1fr) auto 56px;
+  }
+}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Catalog, CatalogCard } from "../lib/catalog";
 import type { OwnedCard } from "../lib/collection";
-import { GENERATIONS, pad, type DexEntry } from "../lib/dex";
+import { GENERATIONS, pad, type DexEntry, type DexLayout } from "../lib/dex";
 import { baseName, cheapest, formatPrice, priceLabel, type PriceMap } from "../lib/prices";
 
 interface Row {
@@ -16,6 +16,10 @@ interface Row {
   /** The number behind `text`, for the running total. */
   value: number | null;
   estimate: boolean;
+  /** Where the pocket sits in the binder, for filling it page by page. */
+  page: number;
+  row: number;
+  col: number;
 }
 
 interface Section {
@@ -27,9 +31,20 @@ interface Section {
   priced: number;
 }
 
+interface PageSection {
+  page: number;
+  rows: Row[];
+  total: number;
+  priced: number;
+}
+
+/** Generation order is how you shop; page order is how you fill the binder. */
+type Mode = "gen" | "page";
+
 interface Props {
-  /** Every pocket, species and enabled forms alike. */
+  /** Every pocket, species and enabled forms alike, in binder order. */
   entries: DexEntry[];
+  layout: DexLayout;
   cards: Map<string, OwnedCard>;
   catalog: Catalog | null;
   prices: PriceMap;
@@ -45,11 +60,24 @@ function printingLabel(abbr: string | undefined, number: string | undefined): st
 
 /**
  * Every empty dex pocket with the cheapest printing that has a market price.
- * A card show list: one line per pocket, grouped by generation, with what the
- * whole thing would cost and a plain-text copy for the phone.
+ * A card show list: one line per pocket, with what the whole thing would cost
+ * and a plain-text copy for the phone.
+ *
+ * The same lines can be grouped by binder page instead of generation, which is
+ * the order the pile is sorted in once the cards are home: pick up a page's
+ * cards, sleeve them, turn the page.
  */
-export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBack }: Props) {
+export function ShoppingView({
+  entries,
+  layout,
+  cards,
+  catalog,
+  prices,
+  namePrices,
+  onBack,
+}: Props) {
   const [notice, setNotice] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("gen");
 
   const sections = useMemo<Section[]>(() => {
     if (!catalog) return [];
@@ -62,6 +90,7 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
         if (entry.gen !== generation.num) continue;
         if (cards.has(entry.key)) continue;
 
+        const spot = layout.spotOf(entry.key);
         const prints = catalog.byEntry.get(entry.key) ?? [];
         let best: { card: CatalogCard; value: number } | null = null;
         for (const card of prints) {
@@ -81,6 +110,9 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
             text: formatPrice(best.value),
             value: best.value,
             estimate: false,
+            page: spot.page,
+            row: spot.row,
+            col: spot.col,
           });
           total += best.value;
           priced += 1;
@@ -103,6 +135,9 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
           text: label?.text ?? null,
           value: borrowed ?? null,
           estimate: label?.estimate ?? false,
+          page: spot.page,
+          row: spot.row,
+          col: spot.col,
         });
         if (borrowed !== undefined) {
           total += borrowed;
@@ -112,7 +147,25 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
 
       return { ...generation, rows, total, priced };
     });
-  }, [entries, cards, catalog, prices, namePrices]);
+  }, [entries, layout, cards, catalog, prices, namePrices]);
+
+  /** The same rows, cut into binder pages. */
+  const pages = useMemo<PageSection[]>(() => {
+    const out: PageSection[] = [];
+    for (const section of sections) {
+      for (const row of section.rows) {
+        const last = out[out.length - 1];
+        const target = last && last.page === row.page ? last : { page: row.page, rows: [], total: 0, priced: 0 };
+        if (target !== last) out.push(target);
+        target.rows.push(row);
+        if (row.value !== null) {
+          target.total += row.value;
+          target.priced += 1;
+        }
+      }
+    }
+    return out;
+  }, [sections]);
 
   const missing = sections.reduce((sum, section) => sum + section.rows.length, 0);
   const total = sections.reduce((sum, section) => sum + section.total, 0);
@@ -125,6 +178,9 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
   const money = formatPrice(total) ?? "$0.00";
   const totalText = `${estimates ? "≈" : ""}${money}`;
 
+  /** "Row 2, column 1" as the pockets are numbered on the page. */
+  const spotText = (row: Row) => `r${row.row}c${row.col}`;
+
   /** The plain text that goes to the show — and to the clipboard. */
   const listText = () => {
     const lines = [
@@ -133,8 +189,25 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
       `Total ${totalText}${estimates ? ` · ${estimates} priced from another printing` : ""}${
         unpriced ? ` · ${unpriced} with no listing` : ""
       }`,
+      mode === "page" ? "In binder order, page by page" : "By generation",
       "",
     ];
+    if (mode === "page") {
+      for (const page of pages) {
+        lines.push(
+          `Page ${page.page} — ${page.rows.length} needed${
+            page.priced ? ` · ≈${formatPrice(page.total) ?? "$0.00"}` : ""
+          }`,
+        );
+        for (const row of page.rows) {
+          lines.push(
+            `${spotText(row)} · #${pad(row.id)} ${row.name} — ${row.printing} — ${row.text ?? "no price"}`,
+          );
+        }
+        lines.push("");
+      }
+      return lines.join("\n");
+    }
     for (const section of sections) {
       if (!section.rows.length) continue;
       lines.push(
@@ -182,7 +255,7 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
   };
 
   return (
-    <main className="view shop">
+    <main className={`view shop${mode === "page" ? " page-mode" : ""}`}>
       <header className="shop-head">
         <div className="shop-head-in">
           <button type="button" className="btn ghost shop-back" onClick={onBack}>
@@ -198,6 +271,36 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
             </span>
           </div>
 
+          <div className="shop-modes" role="group" aria-label="Order the list">
+            <button
+              type="button"
+              className={`shop-mode${mode === "gen" ? " active" : ""}`}
+              onClick={() => setMode("gen")}
+              aria-pressed={mode === "gen"}
+            >
+              By generation
+            </button>
+            <button
+              type="button"
+              className={`shop-mode${mode === "page" ? " active" : ""}`}
+              onClick={() => setMode("page")}
+              aria-pressed={mode === "page"}
+            >
+              By page
+            </button>
+          </div>
+
+          {mode === "page" && (
+            <button
+              type="button"
+              className="btn ghost shop-print"
+              onClick={() => window.print()}
+              title="Print the list in binder order"
+            >
+              Print
+            </button>
+          )}
+
           <button
             type="button"
             className="btn primary shop-copy"
@@ -209,7 +312,9 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
         </div>
 
         <p className="shop-hint">
-          One line per empty pocket, quoted at the cheapest printing that has a market price.
+          {mode === "page"
+            ? `One line per empty pocket in binder order — row and column on the page — so the pile can be sorted once and sleeved page by page. ${missing} line${missing === 1 ? "" : "s"}.`
+            : "One line per empty pocket, quoted at the cheapest printing that has a market price."}
           {estimates > 0 && ` ${estimates} priced from another printing (marked ≈).`}
           {unpriced > 0 && ` ${unpriced} have no listing at all.`}
         </p>
@@ -225,6 +330,33 @@ export function ShoppingView({ entries, cards, catalog, prices, namePrices, onBa
         <p className="empty">The card catalog hasn't loaded, so there is nothing to price yet.</p>
       ) : missing === 0 ? (
         <p className="empty">Every pocket is filled — nothing left to shop for.</p>
+      ) : mode === "page" ? (
+        pages.map((page) => (
+          <section className="shop-gen shop-page" key={page.page}>
+            <h2>
+              <span className="shop-gen-name">
+                Page {page.page} <em>{page.rows.length} pocket{page.rows.length === 1 ? "" : "s"}</em>
+              </span>
+              <span className="shop-gen-sum">
+                {page.rows.length} needed
+                {page.priced > 0 && ` · ≈${formatPrice(page.total) ?? "$0.00"}`}
+              </span>
+            </h2>
+            <ol className="shop-rows">
+              {page.rows.map((row) => (
+                <li className="shop-row" key={row.key}>
+                  <span className="shop-spot">{spotText(row)}</span>
+                  <span className="shop-num">#{pad(row.id)}</span>
+                  <span className="shop-name">{row.name}</span>
+                  <span className="shop-print">{row.printing}</span>
+                  <span className={`shop-price${row.estimate ? " est" : ""}`}>
+                    {row.text ?? "—"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))
       ) : (
         sections
           .filter((section) => section.rows.length > 0)
