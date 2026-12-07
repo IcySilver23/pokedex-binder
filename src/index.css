@@ -1797,6 +1797,10 @@ img.card-scan {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  /* The menu grew a section; on a short window it scrolls rather than
+     running off the bottom of the screen. */
+  max-height: calc(100vh - 70px);
+  overflow-y: auto;
   padding: 13px;
   border-radius: 13px;
   border: 1px solid var(--line);
@@ -4387,6 +4391,87 @@ img.card-scan {
 
 .backup-chip.filed i {
   background: var(--green);
+}
+
+/* What is keeping the binder through a wiped browser: a quiet dot per line,
+   green when it is doing its job. */
+.keep-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: 1px;
+}
+
+.keep-dot.ok {
+  background: var(--green);
+}
+
+.keep-dot.warn {
+  background: #e0b155;
+}
+
+.keep-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #93a6bc;
+  cursor: pointer;
+}
+
+.keep-toggle input {
+  margin: 0;
+  accent-color: #c9a35a;
+}
+
+.backup-note.warn {
+  color: #e6c07a;
+}
+
+/* The one offer of a file, on the first cards: a small dialog, not a panel. */
+.save-prompt {
+  width: min(430px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 20px 20px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(13, 19, 29, 0.98);
+  box-shadow: 0 30px 60px -24px #000;
+}
+
+.save-prompt h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.save-prompt p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #93a6bc;
+}
+
+.save-prompt .save-prompt-note {
+  font-size: 11px;
+  color: #7e90a8;
+}
+
+.save-prompt .save-prompt-note.warn {
+  color: #e6c07a;
+}
+
+.save-prompt .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 /* Printing the list for the sorting table ----------------------------- */

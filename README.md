@@ -83,6 +83,7 @@ existed still import; they leave your current settings alone.
 | `src/lib/dex.ts` | Pocket layout: one entry per species, plus each enabled form |
 | `src/lib/forms.ts` | Which card names carry a form, and which family it belongs to |
 | `src/lib/settings.ts` | The family slot switches, saved in the browser and in the backup file |
+| `src/lib/safety.ts` | Asks the browser to keep the storage, and downloads a copy a day |
 | `src/lib/catalog.ts` | Loads `catalog.json`, number and name search, printings per pocket |
 | `src/lib/prices.ts` | Per-printing price lookup and labels |
 | `src/lib/collection.ts` | The binder itself (one card per pocket) |
@@ -97,12 +98,29 @@ the dev or preview server (that file is git-ignored — it is yours). When the s
 is served from a plain static host there is no server to write that file, so the
 browser copy would be the only one — which is one "clear site data" from gone.
 
-The backup chip in the header covers that. **Save to a file…** asks for a JSON
-file once and then rewrites it a moment after every change, so the copy on disk
-stays current without anyone remembering to export. A later visit asks for
-permission to write it again (browsers insist on a click), and the chip says when
-that is needed. Browsers without the File System Access API are told to use
-**Export** instead, which writes the same JSON by hand, settings included.
+The backup chip in the header covers that, in three layers — the first two with
+nothing to set up:
+
+- The browser is asked to **keep this site's storage**, so it does not drop the
+  binder when its disk runs low. The menu says whether it promised, and can ask
+  again.
+- The browser is **asked for a copy in Downloads** after the first change of each
+  day (`pokedex-binder-backup-2026-12-07.json`), and only when something actually
+  changed. A page cannot see whether the browser kept a download, and a browser
+  that blocks one says nothing, so the menu says a copy was *asked for* and points
+  at **Save a copy now** (which goes through a click, so it is not blocked) and
+  **Export** if the file is not there. Downloads outlive browser data, so a cleared
+  browser still has the binder for **Import** to read.
+- **Save to a file…** asks for a JSON file once and then rewrites it a moment
+  after every change, so that copy stays current within seconds and the daily
+  copy stands aside while it is attached. A later visit asks for permission to
+  write it again (browsers insist on a click), and the chip says when that is
+  needed. Browsers without the File System Access API are told to use **Export**
+  instead, which writes the same JSON by hand, settings included.
+
+The first card placed also brings a one-time offer of that file — **Choose a
+file…** or **Not now** — so nobody has to find the Backup chip first. The answer
+is remembered and the offer is not made again.
 
 **Import** restores a file — or keeps what you have and adds what the file brings
 with **Add to binder**: pockets already filled are left alone, so two exports can

@@ -84,23 +84,32 @@ export function binderPayload(
   );
 }
 
+/**
+ * Hand a JSON document to the browser's downloads — a plain file on the user's
+ * disk, out of reach of a cleared browser.
+ */
+export function downloadText(text: string, filename: string): void {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Download the binder as a plain JSON file the user keeps wherever they like. */
 export function exportBinder(
   cards: Map<string, OwnedCard>,
   custom: CustomBinder[],
   settings: BinderSettings,
 ): void {
-  const blob = new Blob([binderPayload(cards, custom, settings)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `pokedex-binder-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadText(
+    binderPayload(cards, custom, settings),
+    `pokedex-binder-${new Date().toISOString().slice(0, 10)}.json`,
+  );
 }
 
 /** Read a file exported by exportBinder (or a binder-data.json) back in. */

@@ -210,6 +210,29 @@ export async function writeFile(handle: BinderFileHandle, text: string): Promise
   await writable.close();
 }
 
+/**
+ * The offer of a file, made once when the first cards go in. Answered means it
+ * was made and dealt with, whichever way it went.
+ */
+const PROMPT_KEY = "pokedex-binder/save-prompt/v1";
+
+export function savePromptAnswered(): boolean {
+  try {
+    return localStorage.getItem(PROMPT_KEY) === "1";
+  } catch {
+    // Storage is blocked, so the answer could never stick: do not keep asking.
+    return true;
+  }
+}
+
+export function markSavePromptAnswered(): void {
+  try {
+    localStorage.setItem(PROMPT_KEY, "1");
+  } catch {
+    // It will be offered again next visit; nothing breaks.
+  }
+}
+
 /** When the user last exported a file by hand, for the "back it up" nudge. */
 const EXPORT_KEY = "pokedex-binder/last-export";
 
@@ -248,8 +271,8 @@ export function agoText(when: number | null): string {
 }
 
 export interface FileSaveControls extends FileSaveState {
-  /** Choose the file (or reconnect/change it). Needs a click. */
-  choose: () => Promise<void>;
+  /** Choose the file (or reconnect/change it). Needs a click; false if it was cancelled. */
+  choose: () => Promise<boolean>;
   /** Grant write permission again after a reload. Needs a click. */
   allow: () => Promise<void>;
   /** Stop writing to the file. */
@@ -373,7 +396,7 @@ export function useFileBackup(text: string): FileSaveControls {
 
   const choose = useCallback(async () => {
     const picked = await pickFile(memo.current?.name ?? undefined);
-    if (!picked) return;
+    if (!picked) return false;
     const granted = (await permissionOf(picked)) === "granted" || (await askPermission(picked));
     handle.current = picked;
     allowed.current = granted;
@@ -388,6 +411,7 @@ export function useFileBackup(text: string): FileSaveControls {
       error: null,
     }));
     if (granted) await write(picked, text);
+    return true;
   }, [text, write]);
 
   const forget = useCallback(async () => {

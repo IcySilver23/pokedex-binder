@@ -10,6 +10,7 @@ import {
   markExport,
   type FileSaveControls,
 } from "../lib/fileBackup";
+import { copyFileName, type SafetyState } from "../lib/safety";
 import type { BinderSettings } from "../lib/settings";
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   settings: BinderSettings;
   /** The file the binder mirrors itself into, when the browser can write one. */
   fileSave: FileSaveControls;
+  /** What is keeping the binder through a wiped browser. */
+  safety: SafetyState;
   onRestore: (payload: {
     cards: OwnedCard[];
     custom: CustomBinder[] | null;
@@ -58,7 +61,15 @@ type Incoming = {
 };
 
 /** Backup status, a file the binder keeps itself, and a JSON export/import. */
-export function BackupMenu({ status, cards, custom, settings, fileSave, onRestore }: Props) {
+export function BackupMenu({
+  status,
+  cards,
+  custom,
+  settings,
+  fileSave,
+  safety,
+  onRestore,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const [pending, setPending] = useState<Incoming | null>(null);
@@ -198,6 +209,79 @@ export function BackupMenu({ status, cards, custom, settings, fileSave, onRestor
     setPending({ ...parsed, name: file.name });
   };
 
+  /**
+   * What stands between the collection and a cleared browser: the browser's own
+   * promise to keep it, and a copy in Downloads that a wipe cannot reach.
+   */
+  const safetyNote = () => {
+    const { guard, daily, paused, emptied, lastCount } = safety;
+    const guardTone = guard === "persisted" ? "ok" : guard === "checking" ? "" : "warn";
+    const guardText =
+      guard === "persisted"
+        ? "This browser has promised not to clear the binder to free space."
+        : guard === "evictable"
+          ? "This browser could clear the binder if its storage runs low. The copy below survives that."
+          : guard === "unsupported"
+            ? "This browser can't promise to keep the binder. The copy below survives a wipe."
+            : "Asking this browser what it promises…";
+    const dailyTone = paused ? "" : daily.enabled ? "ok" : "warn";
+    // A page cannot see whether the browser kept a download it was handed, and
+    // a browser that blocks one says nothing at all, so the menu says what was
+    // asked for — never that a file is there.
+    const dailyText = paused
+      ? `Paused — ${fileSave.name} is kept up to date instead, which is better still.`
+      : daily.enabled
+        ? daily.lastAt
+          ? `Asked your browser for a copy ${agoText(daily.lastAt)} (${copyFileName(
+              daily.lastAt,
+            )}). If that file is not in Downloads, the browser blocked it — Save a copy now asks again from your click.`
+          : "The first change each day asks your browser for a copy in Downloads; a browser may block that without saying so."
+        : "Off. If this browser's data goes, the binder goes with it.";
+    return (
+      <>
+        <p className="backup-note">
+          <i className={`keep-dot ${guardTone}`} aria-hidden="true" />
+          {guardText}
+        </p>
+        {guard === "evictable" && (
+          <div className="backup-actions">
+            <button type="button" className="btn ghost" onClick={() => void safety.protect()}>
+              Ask it to keep my data
+            </button>
+          </div>
+        )}
+        <p className="backup-note">
+          <i className={`keep-dot ${dailyTone}`} aria-hidden="true" />
+          {dailyText}
+        </p>
+        {emptied && (
+          <p className="backup-note warn">
+            Every card has been taken out; the last copy in Downloads still holds {lastCount}.{" "}
+            <b>Import file</b> brings them back.
+          </p>
+        )}
+        <div className="backup-actions">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={daily.saveNow}
+            disabled={!daily.enabled || cards.size === 0}
+          >
+            Save a copy now
+          </button>
+        </div>
+        <label className="keep-toggle">
+          <input
+            type="checkbox"
+            checked={daily.enabled}
+            onChange={(event) => daily.setEnabled(event.target.checked)}
+          />
+          <span>A copy a day in Downloads, by itself</span>
+        </label>
+      </>
+    );
+  };
+
   const fileSaveNote = () => {
     if (!fileSave.supported) {
       return (
@@ -297,6 +381,11 @@ export function BackupMenu({ status, cards, custom, settings, fileSave, onRestor
           >
             <p className="backup-title">Binder backup</p>
             <p className="backup-note">{NOTE[status]}</p>
+
+            <div className="file-save">
+              <p className="file-save-title">Saving itself</p>
+              {safetyNote()}
+            </div>
 
             <div className="file-save">
               <p className="file-save-title">A copy on disk</p>

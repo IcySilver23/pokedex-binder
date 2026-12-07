@@ -14,10 +14,11 @@ import { CompareDialog } from "./components/CompareDialog";
 import { CustomView } from "./components/CustomView";
 import { DexBrowser } from "./components/DexBrowser";
 import { FlightLayer, type Flight, type LandedCard } from "./components/FlightLayer";
+import { SaveFilePrompt } from "./components/SaveFilePrompt";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { ShoppingView } from "./components/ShoppingView";
 import { binderPayload, useDiskBackup } from "./lib/backup";
-import { useFileBackup } from "./lib/fileBackup";
+import { markSavePromptAnswered, savePromptAnswered, useFileBackup } from "./lib/fileBackup";
 import { cardThumb, loadCatalog, type Catalog, type CatalogCard } from "./lib/catalog";
 import {
   buildNamePrices,
@@ -31,6 +32,7 @@ import { keyOfCard, useCollection, type OwnedCard } from "./lib/collection";
 import { useCustomBinders } from "./lib/custom";
 import { buildLayout, entryKey, GENERATIONS, type FormRef } from "./lib/dex";
 import { formCategory, type FormCategory } from "./lib/forms";
+import { useSafety } from "./lib/safety";
 import { useBinderSettings, type BinderSettings } from "./lib/settings";
 
 type View = "binder" | "dex" | "shop" | "custom";
@@ -116,11 +118,12 @@ export default function App() {
   const custom = useCustomBinders();
   // One stamp covers every store, so the file is always written as a whole and
   // a switch flipped in the browser is newer than whatever the file holds.
+  const changedAt = Math.max(updatedAt, custom.updatedAt, settingsUpdatedAt);
   const backup = useDiskBackup({
     cards,
     custom: custom.binders,
     settings,
-    updatedAt: Math.max(updatedAt, custom.updatedAt, settingsUpdatedAt),
+    updatedAt: changedAt,
     restoreCards: replaceAll,
     restoreCustom: custom.replaceAll,
     restoreSettings: replaceSettings,
@@ -133,6 +136,23 @@ export default function App() {
     [cards, custom.binders, settings],
   );
   const fileSave = useFileBackup(snapshotText);
+
+  // What keeps the binder if the browser loses its data: a request to keep the
+  // storage, and a copy in Downloads a day — one the file above supersedes.
+  const safety = useSafety({
+    text: snapshotText,
+    stamp: changedAt,
+    count,
+    paused: fileSave.attached && fileSave.status !== "error",
+  });
+
+  /** The one-time offer of a file, made once the first cards are in. */
+  const [askFile, setAskFile] = useState(false);
+  const askedFile = useRef(false);
+  const canAskFile = useRef(false);
+  canAskFile.current = fileSave.supported && !fileSave.attached;
+  const chooseFile = useRef(fileSave.choose);
+  chooseFile.current = fileSave.choose;
 
   /** One step back after a removal or a family switched off. */
   const [undo, setUndo] = useState<UndoAction | null>(null);
@@ -582,6 +602,12 @@ export default function App() {
       jump(spot.page, spotLayout.totalPages);
       setLanding(key);
       add(owned);
+      // The first cards are the moment to ask for a file: until one is picked,
+      // a cleared browser takes everything with it.
+      if (!askedFile.current && canAskFile.current && !savePromptAnswered()) {
+        askedFile.current = true;
+        window.setTimeout(() => setAskFile(true), 2400);
+      }
       // A new card is not part of a running form move; stop the tour here.
       moveQueue.current = [];
       if (moveTimer.current !== null) window.clearTimeout(moveTimer.current);
@@ -813,6 +839,7 @@ export default function App() {
             custom={custom.binders}
             settings={settings}
             fileSave={fileSave}
+            safety={safety}
             onRestore={({ cards: list, custom: binders, settings: next, updatedAt: when }) => {
               replaceAll(list, when);
               if (binders) custom.replaceAll(binders, when);
@@ -1032,6 +1059,16 @@ export default function App() {
           species={addSpecies}
           onClose={() => setAddSpecies(undefined)}
           onConfirm={confirmAdd}
+        />
+      )}
+
+      {askFile && (
+        <SaveFilePrompt
+          onChoose={() => chooseFile.current()}
+          onDismiss={() => {
+            markSavePromptAnswered();
+            setAskFile(false);
+          }}
         />
       )}
 
